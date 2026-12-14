@@ -1,0 +1,11 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="Theme.PixelShift" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">@color/black</item>
+        <!-- Window background -->
+        <item name="android:windowBackground">@color/black</item>
+        <!-- Splash screen background for Android 12+ -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/black</item>
+    </style>
+</resources>

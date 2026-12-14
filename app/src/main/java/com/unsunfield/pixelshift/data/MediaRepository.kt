@@ -1,0 +1,87 @@
+package com.unsunfield.pixelshift.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CaptureResult
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.provider.MediaStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.text.SimpleDateFormat
+import java.util.*
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Singleton
+class MediaRepository @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    suspend fun saveBitmap(
+        bitmap: Bitmap, 
+        extension: String,
+        captureResult: CaptureResult? = null,
+        characteristics: CameraCharacteristics? = null
+    ): Pair<String, Uri>? {
+        return withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+            val fileName = "PixelShift_SR_$timeStamp.${extension.lowercase()}"
+            
+            val contentValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PixelShift")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            }
+            
+            val collection = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            }
+            
+            val imageUri = resolver.insert(collection, contentValues) ?: return@withContext null
+            
+            try {
+                resolver.openOutputStream(imageUri)?.use { outputStream ->
+                    // Standard high-quality JPEG
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 100, outputStream)
+                }
+                
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    contentValues.clear()
+                    contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(imageUri, contentValues, null, null)
+                }
+                
+                val path = getPathFromUri(imageUri)
+                if (path != null) {
+                    MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf("image/jpeg"), null)
+                }
+                fileName to imageUri
+            } catch (e: Exception) {
+                android.util.Log.e("PixelShift", "Save Bitmap Error: ${e.message}")
+                resolver.delete(imageUri, null, null)
+                null
+            }
+        }
+    }
+
+    private fun getPathFromUri(uri: Uri): String? {
+        val projection = arrayOf(MediaStore.Images.Media.DATA)
+        val cursor = context.contentResolver.query(uri, projection, null, null, null)
+        cursor?.use {
+            if (it.moveToFirst()) {
+                val columnIndex = it.getColumnIndex(MediaStore.Images.Media.DATA)
+                if (columnIndex != -1) return it.getString(columnIndex)
+            }
+        }
+        return null
+    }
+}
