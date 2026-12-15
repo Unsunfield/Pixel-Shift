@@ -452,7 +452,6 @@ class CameraViewModel @Inject constructor(
             var gpuSession: GpuPixelShiftEngine.ProcessingSession? = null
             var cpuStrips: List<Bitmap>? = null
             var cpuCanvases: List<Canvas>? = null
-            var cpuPaint: Paint? = null
             
             val frameTypes = mutableListOf<Int>()
             var captureSuccessCount = 0
@@ -528,7 +527,8 @@ class CameraViewModel @Inject constructor(
                                         height = finalHeight,
                                         isNightMode = state.isNightMode,
                                         isHdrActive = state.isLightBalanceEnabled,
-                                        isAntiGhosting = state.antiGhostingEnabled
+                                        isAntiGhosting = state.antiGhostingEnabled,
+                                        scale = scaleFactor
                                     )
                                 }
                             } catch (e: Exception) {
@@ -541,16 +541,11 @@ class CameraViewModel @Inject constructor(
                             val numCores = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
                             val stripWidth = finalWidth / numCores
                             
-                            cpuStrips = (0 until numCores).map { i ->
-                                val w = if (i == numCores - 1) finalWidth - (i * stripWidth) else stripWidth
+                            cpuStrips = (0 until numCores).map { stripIndex ->
+                                val w = if (stripIndex == numCores - 1) finalWidth - (stripIndex * stripWidth) else stripWidth
                                 Bitmap.createBitmap(w, finalHeight, Bitmap.Config.ARGB_8888)
                             }
                             cpuCanvases = cpuStrips.map { Canvas(it) }
-                            cpuPaint = Paint().apply {
-                                isAntiAlias = true
-                                isFilterBitmap = true
-                                isDither = true
-                            }
                         }
                     }
 
@@ -559,22 +554,25 @@ class CameraViewModel @Inject constructor(
                         withContext(gpuDispatcher) {
                             gpuSession.addFrame(bitmap, i, offsets[i], type)
                         }
-                    } else if (cpuCanvases != null && cpuPaint != null) {
+                    } else if (cpuCanvases != null) {
                         // MULTI-THREADED CPU BLENDING
-                        val weight = 1.0f / (i + 1)
-                        val alpha = (255 * weight * 1.1f).toInt().coerceIn(0, 255)
-                        cpuPaint.alpha = alpha
-
+                        val alpha = Math.round(255f / (i + 1)).coerceIn(1, 255)
                         val stripWidth = finalWidth / cpuCanvases.size
                         
-                        // Process all strips in parallel
+                        // Process all strips in parallel with thread-local Paint (no AA/dither seams)
                         cpuCanvases.indices.map { index ->
                             async(Dispatchers.Default) {
                                 val canvas = cpuCanvases[index]
+                                val stripPaint = Paint().apply {
+                                    isAntiAlias = false
+                                    isFilterBitmap = true
+                                    isDither = false
+                                    this.alpha = alpha
+                                }
                                 val matrix = Matrix()
                                 matrix.postScale(scaleFactor, scaleFactor)
                                 matrix.postTranslate(offsets[i].first - (index * stripWidth), offsets[i].second)
-                                canvas.drawBitmap(bitmap, matrix, cpuPaint)
+                                canvas.drawBitmap(bitmap, matrix, stripPaint)
                             }
                         }.awaitAll()
                     }
@@ -629,16 +627,18 @@ class CameraViewModel @Inject constructor(
                 
                 if (finalBitmap != null) {
                     withContext(Dispatchers.Default) {
-                        // Apply Ultra Sharpness Enhancement on the single cropped bitmap
-                        val useHybridEnhancement = state.processingMode == ProcessingMode.HYBRID
-                        val enhanced = imageProcessor.applyUltraSharpnessEnhancement(
-                            finalBitmap, 
-                            scaleFactor,
-                            useTiledGpu = useHybridEnhancement
-                        )
-                        if (enhanced != finalBitmap) {
-                            finalBitmap.recycle()
-                            finalBitmap = enhanced
+                        // Only run post-enhancement when CPU path was used; GPU session already ran final shader pass.
+                        if (gpuSession == null) {
+                            val useTiledGpuEnhancement = state.processingMode != ProcessingMode.CPU
+                            val enhanced = imageProcessor.applyUltraSharpnessEnhancement(
+                                finalBitmap,
+                                scaleFactor,
+                                useTiledGpu = useTiledGpuEnhancement
+                            )
+                            if (enhanced != finalBitmap) {
+                                finalBitmap.recycle()
+                                finalBitmap = enhanced
+                            }
                         }
                         
                         // Get characteristics for DNG if needed
@@ -687,9 +687,7 @@ class CameraViewModel @Inject constructor(
                 cpuStrips?.forEach { it.recycle() }
             } finally {
                 withContext(gpuDispatcher) {
-                    // Ensure any leftovers are cleaned up. 
-                    // GpuSession.finalize() already calls releaseEGL() if implemented correctly.
-                    // But if finalize was never called (error during addFrame), we might need to release.
+                    gpuSession?.release()
                 }
                 withContext(Dispatchers.Main) {
                     if (_uiState.value.isCapturing) {

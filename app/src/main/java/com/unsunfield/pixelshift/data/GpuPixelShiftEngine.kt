@@ -135,19 +135,26 @@ class GpuPixelShiftEngine @Inject constructor() {
             // Setup FBO for accumulation
             val fbo = IntArray(1)
             val fboTexture = IntArray(1)
-            GLES20.glGenFramebuffers(1, fbo, 0)
-            GLES20.glGenTextures(1, fboTexture, 0)
+            GLES30.glGenFramebuffers(1, fbo, 0)
+            GLES30.glGenTextures(1, fboTexture, 0)
             
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTexture[0])
             GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA16F, width, height, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
             
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
             GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, fboTexture[0], 0)
 
             if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
-                throw RuntimeException("Framebuffer not complete")
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTexture[0])
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, fboTexture[0], 0)
+                if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                    throw RuntimeException("Framebuffer not complete")
+                }
             }
 
             // 1. Accumulation Pass
@@ -161,6 +168,7 @@ class GpuPixelShiftEngine @Inject constructor() {
 
             val vPositionHandle = GLES30.glGetAttribLocation(blendProgram, "vPosition")
             val vTexCoordHandle = GLES30.glGetAttribLocation(blendProgram, "vTexCoord")
+            val uTextureHandle = GLES30.glGetUniformLocation(blendProgram, "uTexture")
             val uOffsetHandle = GLES30.glGetUniformLocation(blendProgram, "uOffset")
             val uAlphaHandle = GLES30.glGetUniformLocation(blendProgram, "uAlpha")
             val uFrameTypeHandle = if (isHdrActive) GLES30.glGetUniformLocation(blendProgram, "uFrameType") else -1
@@ -203,6 +211,7 @@ class GpuPixelShiftEngine @Inject constructor() {
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, inputTextures[0])
                 GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+                GLES30.glUniform1i(uTextureHandle, 0)
 
                 GLES30.glVertexAttribPointer(vPositionHandle, 2, GLES30.GL_FLOAT, false, 0, vertexBuffer)
                 GLES30.glEnableVertexAttribArray(vPositionHandle)
@@ -228,9 +237,6 @@ class GpuPixelShiftEngine @Inject constructor() {
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
                 // MEMORY OPTIMIZATION: Recycle input bitmap as soon as it is uploaded to GPU
-                // We keep the first bitmap if anti-ghosting is on (it's in refTextures anyway, but GLUtils.texImage2D might still need the object? 
-                // No, once uploaded it's in GPU memory).
-                // However, to be safe, we only recycle if it's not the very first one OR if anti-ghosting is off.
                 if (index > 0 || !isAntiGhosting) {
                     bitmap.recycle()
                 }
@@ -242,13 +248,6 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
 
             // 2. Denoising / Sharpening / Local Contrast Pass (FBO -> Final FBO)
-            // ... (rest of the logic remains similar)
-            
-            // ... but we need to update the delete textures part
-            
-            // ... let me replace the whole middle part to ensure consistency
-
-            // 2. Denoising / Sharpening / Local Contrast Pass (FBO -> Final FBO)
             val finalFbo = IntArray(1)
             val finalFboTexture = IntArray(1)
             GLES30.glGenFramebuffers(1, finalFbo, 0)
@@ -258,6 +257,8 @@ class GpuPixelShiftEngine @Inject constructor() {
             GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
 
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, finalFbo[0])
             GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, finalFboTexture[0], 0)
@@ -267,6 +268,7 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
 
             GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glViewport(0, 0, width, height)
 
             val finalFragmentShader = when {
                 isHdrActive -> HDR_POST_PROCESS_SHADER
@@ -278,6 +280,7 @@ class GpuPixelShiftEngine @Inject constructor() {
 
             val sPositionHandle = GLES30.glGetAttribLocation(finalProgram, "vPosition")
             val sTexCoordHandle = GLES30.glGetAttribLocation(finalProgram, "vTexCoord")
+            val sTextureHandle = GLES30.glGetUniformLocation(finalProgram, "uTexture")
             val uTexelSizeHandle = GLES30.glGetUniformLocation(finalProgram, "uTexelSize")
 
             GLES30.glVertexAttribPointer(sPositionHandle, 2, GLES30.GL_FLOAT, false, 0, vertexBuffer)
@@ -285,8 +288,17 @@ class GpuPixelShiftEngine @Inject constructor() {
             GLES30.glVertexAttribPointer(sTexCoordHandle, 2, GLES30.GL_FLOAT, false, 0, texCoordBuffer)
             GLES30.glEnableVertexAttribArray(sTexCoordHandle)
 
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTexture[0])
+            GLES30.glUniform1i(sTextureHandle, 0)
             GLES30.glUniform2f(uTexelSizeHandle, 1.0f / width, 1.0f / height)
+
+            if (finalFragmentShader == SHARPEN_FRAGMENT_SHADER) {
+                val uSharpnessHandle = GLES30.glGetUniformLocation(finalProgram, "uSharpness")
+                val uBlurRadiusHandle = GLES30.glGetUniformLocation(finalProgram, "uBlurRadius")
+                GLES30.glUniform1f(uSharpnessHandle, 0.25f)
+                GLES30.glUniform1f(uBlurRadiusHandle, (scale * 0.5f).coerceIn(1.0f, 2.5f))
+            }
 
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
@@ -307,6 +319,7 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
 
             GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buffer)
+            buffer.rewind()
             resultBitmap.copyPixelsFromBuffer(buffer)
 
             // Cleanup GL resources
@@ -356,7 +369,8 @@ class GpuPixelShiftEngine @Inject constructor() {
         val height: Int,
         private val isNightMode: Boolean,
         private val isHdrActive: Boolean,
-        private val isAntiGhosting: Boolean
+        private val isAntiGhosting: Boolean,
+        private val scale: Float = 1.0f
     ) {
         private var fbo = IntArray(1)
         private var fboTexture = IntArray(1)
@@ -368,11 +382,13 @@ class GpuPixelShiftEngine @Inject constructor() {
         
         private var vPositionHandle: Int = 0
         private var vTexCoordHandle: Int = 0
+        private var uTextureHandle: Int = 0
         private var uOffsetHandle: Int = 0
         private var uAlphaHandle: Int = 0
         private var uFrameTypeHandle: Int = 0
         private var uTexelSizeBlendHandle: Int = 0
         private var uRefTextureHandle: Int = 0
+        private var released: Boolean = false
 
         init {
             initEGL()
@@ -383,8 +399,19 @@ class GpuPixelShiftEngine @Inject constructor() {
             GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA16F, width, height, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
             GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, fboTexture[0], 0)
+
+            if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTexture[0])
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, fboTexture[0], 0)
+                if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                    throw RuntimeException("Session Framebuffer not complete")
+                }
+            }
 
             val accumulationShader = when {
                 isHdrActive -> HDR_FUSION_SHADER
@@ -396,6 +423,7 @@ class GpuPixelShiftEngine @Inject constructor() {
 
             vPositionHandle = GLES30.glGetAttribLocation(blendProgram, "vPosition")
             vTexCoordHandle = GLES30.glGetAttribLocation(blendProgram, "vTexCoord")
+            uTextureHandle = GLES30.glGetUniformLocation(blendProgram, "uTexture")
             uOffsetHandle = GLES30.glGetUniformLocation(blendProgram, "uOffset")
             uAlphaHandle = GLES30.glGetUniformLocation(blendProgram, "uAlpha")
             uFrameTypeHandle = if (isHdrActive) GLES30.glGetUniformLocation(blendProgram, "uFrameType") else -1
@@ -420,10 +448,13 @@ class GpuPixelShiftEngine @Inject constructor() {
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, refTextures[0])
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
             }
         }
 
         fun addFrame(bitmap: Bitmap, index: Int, offset: Pair<Float, Float>, frameType: Int = 1) {
+            if (released) return
             if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
                 Log.e("GpuPixelShiftEngine", "Session addFrame: eglMakeCurrent failed")
                 return
@@ -439,6 +470,7 @@ class GpuPixelShiftEngine @Inject constructor() {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, inputTextures[0])
             GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+            GLES30.glUniform1i(uTextureHandle, 0)
 
             GLES30.glVertexAttribPointer(vPositionHandle, 2, GLES30.GL_FLOAT, false, 0, vertexBuffer)
             GLES30.glEnableVertexAttribArray(vPositionHandle)
@@ -463,6 +495,7 @@ class GpuPixelShiftEngine @Inject constructor() {
         }
 
         fun finalize(): Bitmap? {
+            if (released) return null
             if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
                 Log.e("GpuPixelShiftEngine", "Session finalize: eglMakeCurrent failed")
                 return null
@@ -478,11 +511,14 @@ class GpuPixelShiftEngine @Inject constructor() {
                 GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
 
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, finalFbo[0])
                 GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, finalFboTexture[0], 0)
 
                 GLES30.glDisable(GLES30.GL_BLEND)
+                GLES30.glViewport(0, 0, width, height)
 
                 val finalFragmentShader = when {
                     isHdrActive -> HDR_POST_PROCESS_SHADER
@@ -494,6 +530,7 @@ class GpuPixelShiftEngine @Inject constructor() {
 
                 val sPositionHandle = GLES30.glGetAttribLocation(finalProgram, "vPosition")
                 val sTexCoordHandle = GLES30.glGetAttribLocation(finalProgram, "vTexCoord")
+                val sTextureHandle = GLES30.glGetUniformLocation(finalProgram, "uTexture")
                 val uTexelSizeHandle = GLES30.glGetUniformLocation(finalProgram, "uTexelSize")
 
                 GLES30.glVertexAttribPointer(sPositionHandle, 2, GLES30.GL_FLOAT, false, 0, vertexBuffer)
@@ -501,8 +538,17 @@ class GpuPixelShiftEngine @Inject constructor() {
                 GLES30.glVertexAttribPointer(sTexCoordHandle, 2, GLES30.GL_FLOAT, false, 0, texCoordBuffer)
                 GLES30.glEnableVertexAttribArray(sTexCoordHandle)
 
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTexture[0])
+                GLES30.glUniform1i(sTextureHandle, 0)
                 GLES30.glUniform2f(uTexelSizeHandle, 1.0f / width, 1.0f / height)
+
+                if (finalFragmentShader == SHARPEN_FRAGMENT_SHADER) {
+                    val uSharpnessHandle = GLES30.glGetUniformLocation(finalProgram, "uSharpness")
+                    val uBlurRadiusHandle = GLES30.glGetUniformLocation(finalProgram, "uBlurRadius")
+                    GLES30.glUniform1f(uSharpnessHandle, 0.25f)
+                    GLES30.glUniform1f(uBlurRadiusHandle, (scale * 0.5f).coerceIn(1.0f, 2.5f))
+                }
 
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
@@ -510,6 +556,7 @@ class GpuPixelShiftEngine @Inject constructor() {
                 val resultBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 val buffer = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder())
                 GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buffer)
+                buffer.rewind()
                 resultBitmap.copyPixelsFromBuffer(buffer)
 
                 // Cleanup
@@ -521,8 +568,30 @@ class GpuPixelShiftEngine @Inject constructor() {
                 GLES30.glDeleteFramebuffers(1, finalFbo, 0)
                 GLES30.glDeleteProgram(blendProgram)
                 GLES30.glDeleteProgram(finalProgram)
+                released = true
 
                 return resultBitmap
+            } finally {
+                released = true
+                releaseEGL()
+            }
+        }
+
+        fun release() {
+            if (released) return
+            released = true
+            try {
+                if (eglDisplay != EGL14.EGL_NO_DISPLAY && eglContext != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE) {
+                    if (EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+                        GLES30.glDeleteTextures(1, inputTextures, 0)
+                        if (isAntiGhosting) GLES30.glDeleteTextures(1, refTextures, 0)
+                        GLES30.glDeleteTextures(1, fboTexture, 0)
+                        GLES30.glDeleteFramebuffers(1, fbo, 0)
+                        if (blendProgram != 0) GLES30.glDeleteProgram(blendProgram)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("GpuPixelShiftEngine", "Error releasing session resources: ${e.message}")
             } finally {
                 releaseEGL()
             }
@@ -534,9 +603,10 @@ class GpuPixelShiftEngine @Inject constructor() {
         height: Int,
         isNightMode: Boolean,
         isHdrActive: Boolean,
-        isAntiGhosting: Boolean
+        isAntiGhosting: Boolean,
+        scale: Float = 1.0f
     ): ProcessingSession {
-        return ProcessingSession(width, height, isNightMode, isHdrActive, isAntiGhosting)
+        return ProcessingSession(width, height, isNightMode, isHdrActive, isAntiGhosting, scale)
     }
 
     fun startEnhancementSession() {
@@ -564,24 +634,35 @@ class GpuPixelShiftEngine @Inject constructor() {
             
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTexture[0])
             GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, width, height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
             
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
             GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, fboTexture[0], 0)
+
+            GLES30.glDisable(GLES30.GL_BLEND)
 
             val program = createProgram(VERTEX_SHADER, SHARPEN_FRAGMENT_SHADER)
             GLES30.glUseProgram(program)
             
             val inputTextures = IntArray(1)
             GLES30.glGenTextures(1, inputTextures, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, inputTextures[0])
             GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, tile, 0)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
 
             val vPositionHandle = GLES30.glGetAttribLocation(program, "vPosition")
             val vTexCoordHandle = GLES30.glGetAttribLocation(program, "vTexCoord")
+            val uTextureHandle = GLES30.glGetUniformLocation(program, "uTexture")
             val uTexelSizeHandle = GLES30.glGetUniformLocation(program, "uTexelSize")
             val uSharpnessHandle = GLES30.glGetUniformLocation(program, "uSharpness")
+            val uBlurRadiusHandle = GLES30.glGetUniformLocation(program, "uBlurRadius")
 
             val vertexBuffer = createFloatBuffer(QUAD_COORDS)
             val texCoordBuffer = createFloatBuffer(TEX_COORDS)
@@ -592,8 +673,10 @@ class GpuPixelShiftEngine @Inject constructor() {
             GLES30.glVertexAttribPointer(vTexCoordHandle, 2, GLES30.GL_FLOAT, false, 0, texCoordBuffer)
             GLES30.glEnableVertexAttribArray(vTexCoordHandle)
             
+            GLES30.glUniform1i(uTextureHandle, 0)
             GLES30.glUniform2f(uTexelSizeHandle, 1.0f / width, 1.0f / height)
-            GLES30.glUniform1f(uSharpnessHandle, 0.4f + (scale * 0.05f).coerceAtMost(0.4f))
+            GLES30.glUniform1f(uSharpnessHandle, 0.25f)
+            GLES30.glUniform1f(uBlurRadiusHandle, (scale * 0.5f).coerceIn(1.0f, 2.5f))
 
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
             
@@ -601,6 +684,7 @@ class GpuPixelShiftEngine @Inject constructor() {
             val buffer = ByteBuffer.allocateDirect(width * height * 4)
             buffer.order(ByteOrder.nativeOrder())
             GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buffer)
+            buffer.rewind()
             outBitmap.copyPixelsFromBuffer(buffer)
             
             // Clean up
@@ -654,7 +738,39 @@ class GpuPixelShiftEngine @Inject constructor() {
             1.0f, 0.0f
         )
 
-        private const val VERTEX_SHADER = """#version 300 es
+        private const val CATMULL_ROM_HELPER = """
+            vec3 sampleCatmullRom(sampler2D tex, vec2 uv) {
+                vec2 texSize = vec2(textureSize(tex, 0));
+                vec2 samplePos = uv * texSize;
+                vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
+                vec2 f = samplePos - texPos1;
+
+                vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+                vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+                vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+                vec2 w3 = f * f * (-0.5 + 0.5 * f);
+
+                vec2 w12 = w1 + w2;
+                vec2 offset12 = w2 / w12;
+
+                vec2 texPos0 = (texPos1 - 1.0) / texSize;
+                vec2 texPos3 = (texPos1 + 2.0) / texSize;
+                vec2 texPos12 = (texPos1 + offset12) / texSize;
+
+                vec3 result = vec3(0.0);
+                result += texture(tex, vec2(texPos12.x, texPos0.y)).rgb * (w12.x * w0.y);
+                result += texture(tex, vec2(texPos0.x, texPos12.y)).rgb * (w0.x * w12.y);
+                result += texture(tex, vec2(texPos12.x, texPos12.y)).rgb * (w12.x * w12.y);
+                result += texture(tex, vec2(texPos3.x, texPos12.y)).rgb * (w3.x * w12.y);
+                result += texture(tex, vec2(texPos12.x, texPos3.y)).rgb * (w12.x * w3.y);
+
+                float weightSum = (w12.x * w0.y) + (w0.x * w12.y) + (w12.x * w12.y) + (w3.x * w12.y) + (w12.x * w3.y);
+                return clamp(result / weightSum, 0.0, 1.0);
+            }
+        """
+
+        internal const val VERTEX_SHADER = """#version 300 es
+            precision highp float;
             in vec4 vPosition;
             in vec2 vTexCoord;
             out vec2 texCoord;
@@ -664,32 +780,31 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
         """
 
-        private const val BLEND_FRAGMENT_SHADER = """#version 300 es
-            precision mediump float;
+        internal const val BLEND_FRAGMENT_SHADER = """#version 300 es
+            precision highp float;
             uniform sampler2D uTexture;
             uniform vec2 uOffset;
             uniform float uAlpha;
             in vec2 texCoord;
             out vec4 fragColor;
-
+            $CATMULL_ROM_HELPER
             void main() {
-                // High-fidelity sampling with sub-pixel jitter correction
-                fragColor = vec4(texture(uTexture, texCoord + uOffset).rgb, uAlpha);
+                fragColor = vec4(sampleCatmullRom(uTexture, texCoord + uOffset), uAlpha);
             }
         """
 
-        private const val ANTI_GHOST_FRAGMENT_SHADER = """#version 300 es
-            precision mediump float;
+        internal const val ANTI_GHOST_FRAGMENT_SHADER = """#version 300 es
+            precision highp float;
             uniform sampler2D uTexture;
             uniform sampler2D uRefTexture;
             uniform vec2 uOffset;
             uniform float uAlpha;
             in vec2 texCoord;
             out vec4 fragColor;
-
+            $CATMULL_ROM_HELPER
             void main() {
-                vec3 current = texture(uTexture, texCoord + uOffset).rgb;
-                vec3 reference = texture(uRefTexture, texCoord).rgb;
+                vec3 current = sampleCatmullRom(uTexture, texCoord + uOffset);
+                vec3 reference = sampleCatmullRom(uRefTexture, texCoord);
                 
                 // Calculate luma difference for motion detection
                 float currentLuma = dot(current, vec3(0.299, 0.587, 0.114));
@@ -707,8 +822,8 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
         """
 
-        private const val HDR_FUSION_SHADER = """#version 300 es
-            precision mediump float;
+        internal const val HDR_FUSION_SHADER = """#version 300 es
+            precision highp float;
             uniform sampler2D uTexture;
             uniform vec2 uOffset;
             uniform float uAlpha;
@@ -716,7 +831,7 @@ class GpuPixelShiftEngine @Inject constructor() {
             uniform vec2 uTexelSize;
             in vec2 texCoord;
             out vec4 fragColor;
-
+            $CATMULL_ROM_HELPER
             float getWeight(vec3 color, int type) {
                 float luma = dot(color, vec3(0.299, 0.587, 0.114));
                 
@@ -752,7 +867,7 @@ class GpuPixelShiftEngine @Inject constructor() {
 
             void main() {
                 vec2 uv = texCoord + uOffset;
-                vec3 color = texture(uTexture, uv).rgb;
+                vec3 color = sampleCatmullRom(uTexture, uv);
                 
                 // Denoise shadow frames more aggressively to prevent noise injection
                 if (uFrameType == 2 || uFrameType == 0) {
@@ -766,12 +881,16 @@ class GpuPixelShiftEngine @Inject constructor() {
                 float edge = length(color - neighbor);
                 weight *= (1.0 + edge * 2.0);
                 
-                fragColor = vec4(color, weight * uAlpha);
+                if (uAlpha >= 0.999) {
+                    fragColor = vec4(color, 1.0);
+                } else {
+                    fragColor = vec4(color, clamp(weight * uAlpha, 0.0, 1.0));
+                }
             }
         """
 
-        private const val HDR_POST_PROCESS_SHADER = """#version 300 es
-            precision mediump float;
+        internal const val HDR_POST_PROCESS_SHADER = """#version 300 es
+            precision highp float;
             uniform sampler2D uTexture;
             uniform vec2 uTexelSize;
             in vec2 texCoord;
@@ -801,8 +920,8 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
         """
 
-        private const val DENOISE_FRAGMENT_SHADER = """#version 300 es
-            precision mediump float;
+        internal const val DENOISE_FRAGMENT_SHADER = """#version 300 es
+            precision highp float;
             uniform sampler2D uTexture;
             uniform vec2 uTexelSize;
             in vec2 texCoord;
@@ -839,11 +958,12 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
         """
 
-        private const val SHARPEN_FRAGMENT_SHADER = """#version 300 es
-            precision mediump float;
+        internal const val SHARPEN_FRAGMENT_SHADER = """#version 300 es
+            precision highp float;
             uniform sampler2D uTexture;
             uniform vec2 uTexelSize;
-            uniform float uSharpness; // Dynamic sharpness control
+            uniform float uSharpness;
+            uniform float uBlurRadius;
             in vec2 texCoord;
             out vec4 fragColor;
 
@@ -852,25 +972,36 @@ class GpuPixelShiftEngine @Inject constructor() {
             }
 
             void main() {
-                // Better 3x3 kernel to avoid grid patterns
-                vec3 c2 = texture(uTexture, texCoord + vec2(0.0, -uTexelSize.y)).rgb;
-                vec3 c4 = texture(uTexture, texCoord + vec2(-uTexelSize.x, 0.0)).rgb;
                 vec3 c5 = texture(uTexture, texCoord).rgb;
-                vec3 c6 = texture(uTexture, texCoord + vec2(uTexelSize.x, 0.0)).rgb;
-                vec3 c8 = texture(uTexture, texCoord + vec2(0.0, uTexelSize.y)).rgb;
-                
-                // Use a cross-shaped laplacian which is cleaner for pixel-shift data
-                vec3 laplacian = (c2 + c4 + c6 + c8) * 0.25;
-                
-                // Adaptive sharpening strength: uSharpness defaults to ~0.4 in enhanceTile
-                float strength = (uSharpness > 0.0) ? uSharpness : 0.35;
-                
-                vec3 sharpened = c5 + (c5 - laplacian) * strength;
-                
-                // Final saturation nudge for professional look
-                float luma = dot(sharpened, vec3(0.299, 0.587, 0.114));
-                vec3 saturated = mix(vec3(luma), sharpened, 1.02);
-                
+
+                // Exact 5x5 isotropic Gaussian ([1,4,6,4,1]/16 outer product) via 9 bilinear taps
+                float radius = (uBlurRadius > 0.0) ? uBlurRadius : 1.0;
+                vec2 blurStep = uTexelSize * (1.2 * radius);
+
+                vec3 blurred = c5 * 0.140625;
+                blurred += texture(uTexture, texCoord + vec2(0.0, -blurStep.y)).rgb * 0.1171875;
+                blurred += texture(uTexture, texCoord + vec2(0.0,  blurStep.y)).rgb * 0.1171875;
+                blurred += texture(uTexture, texCoord + vec2(-blurStep.x, 0.0)).rgb * 0.1171875;
+                blurred += texture(uTexture, texCoord + vec2( blurStep.x, 0.0)).rgb * 0.1171875;
+                blurred += texture(uTexture, texCoord + vec2(-blurStep.x, -blurStep.y)).rgb * 0.09765625;
+                blurred += texture(uTexture, texCoord + vec2( blurStep.x, -blurStep.y)).rgb * 0.09765625;
+                blurred += texture(uTexture, texCoord + vec2(-blurStep.x,  blurStep.y)).rgb * 0.09765625;
+                blurred += texture(uTexture, texCoord + vec2( blurStep.x,  blurStep.y)).rgb * 0.09765625;
+
+                float centerLuma = dot(c5, vec3(0.299, 0.587, 0.114));
+                float blurLuma = dot(blurred, vec3(0.299, 0.587, 0.114));
+                float detail = centerLuma - blurLuma;
+
+                // Noise/grid-residual coring suppresses low-amplitude pattern artifacts in flat areas
+                float coring = smoothstep(0.012, 0.045, abs(detail));
+                float strength = (uSharpness > 0.0) ? uSharpness : 0.25;
+                float deltaLuma = clamp(detail * strength * coring, -0.12, 0.12);
+
+                vec3 sharpened = clamp(c5 + vec3(deltaLuma), 0.0, 1.0);
+
+                float outLuma = dot(sharpened, vec3(0.299, 0.587, 0.114));
+                vec3 saturated = mix(vec3(outLuma), sharpened, 1.02);
+
                 fragColor = vec4(ToneMap(saturated), 1.0);
             }
         """

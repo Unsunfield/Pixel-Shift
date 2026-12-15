@@ -27,12 +27,17 @@ class ImageProcessorTest {
 
     @Test
     fun testGenerateUltraPixelShiftOffsets() {
-        val count = 4
-        val scale = 2.0f
-        val offsets = imageProcessor.generateUltraPixelShiftOffsets(count, scale)
-        
-        assertEquals(count, offsets.size)
-        // Verify base pattern for count < 6
-        assertEquals(0f to 0f, offsets[0])
+        val counts = listOf(4, 16, 64)
+        val scales = listOf(1.0f, 2.0f, 4.0f)
+
+        for (count in counts) {
+            for (scale in scales) {
+                val offsets = imageProcessor.generateUltraPixelShiftOffsets(count, scale)
+                assertEquals(count, offsets.size)
+                for (offset in offsets) {
+                    assertEquals(0f to 0f, offset)
+                }
+            }
+        }
     }
 }

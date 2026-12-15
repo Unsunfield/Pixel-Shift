@@ -105,9 +105,9 @@ class ImageProcessor @Inject constructor(
         
         val canvas = Canvas(result)
         val paint = Paint().apply {
-            isAntiAlias = true
+            isAntiAlias = false
             isFilterBitmap = true
-            isDither = true
+            isDither = false
         }
         val matrixPool = Matrix()
         
@@ -125,7 +125,7 @@ class ImageProcessor @Inject constructor(
         if (frameCount > 1) {
             for (i in 1 until frameCount) {
                 val weight = 1.0f / (i + 1)
-                val adaptiveAlpha = (255 * weight * 1.1f).toInt().coerceIn(0, 255)
+                val adaptiveAlpha = Math.round(255f * weight).coerceIn(1, 255)
                 paint.alpha = adaptiveAlpha
                 
                 matrixPool.reset()
@@ -167,9 +167,10 @@ class ImageProcessor @Inject constructor(
         height: Int,
         isNightMode: Boolean,
         isHdrActive: Boolean,
-        isAntiGhosting: Boolean
+        isAntiGhosting: Boolean,
+        scale: Float = 1.0f
     ): GpuPixelShiftEngine.ProcessingSession {
-        return gpuEngine.createSession(width, height, isNightMode, isHdrActive, isAntiGhosting)
+        return gpuEngine.createSession(width, height, isNightMode, isHdrActive, isAntiGhosting, scale)
     }
 
     fun calculateScaleFactor(base: Bitmap, resolutionScale: ResolutionScale, aspectRatio: AspectRatio, frameCount: Int = 1, processingMode: ProcessingMode = ProcessingMode.GPU): Float {
@@ -264,60 +265,22 @@ class ImageProcessor @Inject constructor(
             return applyTiledGpuEnhancement(bitmap, scale)
         }
 
-        val result = try {
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        } catch (e: OutOfMemoryError) {
-            return bitmap
-        }
-        val canvas = Canvas(result)
-        
-        // 1. Draw base image
-        val basePaint = Paint().apply {
-            isAntiAlias = true
-            isFilterBitmap = true
-        }
-        canvas.drawBitmap(bitmap, 0f, 0f, basePaint)
-
-        // 2. Apply Subtle High-Pass Contrast (Improved to avoid mesh artifacts)
-        // Instead of shifting the bitmap (which causes grid patterns), we use a high-pass blend
-        val detailPaint = Paint().apply {
-            isAntiAlias = true
-            isFilterBitmap = true
-            // Reduced alpha and removed spatial offset 'd' to prevent "örgü" (mesh) patterns
-            alpha = (20 * (1.0f + (scale * 0.02f))).toInt().coerceAtMost(45)
-            
-            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
-                val contrast = 1.15f 
-                val brightness = -10f
-                set(floatArrayOf(
-                    contrast, 0f, 0f, 0f, brightness,
-                    0f, contrast, 0f, 0f, brightness,
-                    0f, 0f, contrast, 0f, brightness,
-                    0f, 0f, 0f, 1f, 0f
-                ))
-            })
-            // Use a slight blur to isolate edges without spatial shift
-            maskFilter = BlurMaskFilter(0.5f * scale, BlurMaskFilter.Blur.INNER)
-        }
-        
-        canvas.drawBitmap(bitmap, 0f, 0f, detailPaint)
-        
-        // 3. Final color touchup
+        // Clean single-pass saturation touchup without BlurMaskFilter/spatial-shift mesh artifacts
         val finalPaint = Paint().apply {
+            isAntiAlias = false
+            isFilterBitmap = false
+            isDither = false
             colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
-                setSaturation(1.03f) 
+                setSaturation(1.02f)
             })
         }
-        val finalResult = try {
-            val res = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            Canvas(res).drawBitmap(result, 0f, 0f, finalPaint)
-            res
+        return try {
+            val finalResult = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            Canvas(finalResult).drawBitmap(bitmap, 0f, 0f, finalPaint)
+            finalResult
         } catch (e: OutOfMemoryError) {
-            result
+            bitmap
         }
-
-        if (finalResult != result) result.recycle()
-        return finalResult
     }
 
     private fun applyTiledGpuEnhancement(bitmap: Bitmap, scale: Float): Bitmap {
@@ -338,7 +301,11 @@ class ImageProcessor @Inject constructor(
         }
         
         val canvas = Canvas(result)
-        val paint = Paint().apply { isAntiAlias = true; isFilterBitmap = true }
+        val paint = Paint().apply {
+            isAntiAlias = false
+            isFilterBitmap = false
+            isDither = false
+        }
         
         val baseTileSize = if (gpuEngine.maxTextureSize > 0) gpuEngine.maxTextureSize.coerceAtMost(2048) else 2048
         val tileSize = if (width.toLong() * height > 400_000_000) baseTileSize / 2 else baseTileSize
@@ -425,37 +392,7 @@ class ImageProcessor @Inject constructor(
     }
 
     fun generateUltraPixelShiftOffsets(count: Int, scale: Float): List<Pair<Float, Float>> {
-        val baseOffsets = mutableListOf<Pair<Float, Float>>()
-        val subShift = 0.25f * scale
-        
-        // Randomized jitter to break up aliasing patterns (mesh artifacts)
-        val random = java.util.Random(42) // Fixed seed for deterministic behavior
-        val jitterAmount = 0.05f * scale
-
-        val pattern = listOf(
-            0f to 0f, 
-            subShift to 0f, 
-            0f to subShift, 
-            subShift to subShift, 
-            -subShift to 0f, 
-            0f to -subShift
-        )
-
-        for (i in 0 until count) {
-            val jitterX = (random.nextFloat() - 0.5f) * jitterAmount
-            val jitterY = (random.nextFloat() - 0.5f) * jitterAmount
-
-            if (i < pattern.size) {
-                baseOffsets.add((pattern[i].first + jitterX) to (pattern[i].second + jitterY))
-            } else {
-                val angle = (i * 137.5f)
-                val radius = subShift * (i.toFloat() / count)
-                val x = radius * Math.cos(Math.toRadians(angle.toDouble())).toFloat()
-                val y = radius * Math.sin(Math.toRadians(angle.toDouble())).toFloat()
-                baseOffsets.add((x + jitterX) to (y + jitterY))
-            }
-        }
-        return baseOffsets
+        return List(count.coerceAtLeast(0)) { 0f to 0f }
     }
 
     fun getAvailableMemory(): Long {
