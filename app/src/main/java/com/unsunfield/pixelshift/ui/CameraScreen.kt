@@ -97,11 +97,15 @@ fun CameraScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
     val useRawOutput = uiState.captureFormat == CaptureFormat.RAW_DNG && uiState.isRawSupported
+    val effectiveAspectRatio = if (useRawOutput) AspectRatio.RATIO_4_3 else uiState.aspectRatio
 
     @SuppressLint("RestrictedApi")
-    val imageCapture = remember(uiState.aspectRatio, useRawOutput) {
+    val imageCapture = remember(effectiveAspectRatio, useRawOutput, uiState.supportsLensShadingMap) {
         val builder = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setCaptureMode(
+                if (useRawOutput) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+                else ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            )
 
         if (useRawOutput) {
             builder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW)
@@ -111,23 +115,25 @@ fun CameraScreen(
                 CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
                 CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
             )
-            extender.setCaptureRequestOption(
-                CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE,
-                CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON
-            )
+            if (uiState.supportsLensShadingMap) {
+                extender.setCaptureRequestOption(
+                    CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE,
+                    CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON
+                )
+            }
             extender.setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(
                     session: CameraCaptureSession,
                     request: CaptureRequest,
                     result: TotalCaptureResult
                 ) {
-                    viewModel.onCaptureResultReceived(result)
+                    viewModel.onStillCaptureResultReceived(result)
                 }
             })
         } else {
             builder
                 .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG)
-                .setTargetAspectRatio(uiState.aspectRatio.toCameraX())
+                .setTargetAspectRatio(effectiveAspectRatio.toCameraX())
             // Fix horizontal lines: Enable Antibanding to prevent flicker from artificial light
             @OptIn(ExperimentalCamera2Interop::class)
             Camera2Interop.Extender(builder).setCaptureRequestOption(
@@ -158,7 +164,7 @@ fun CameraScreen(
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val isExpanded = adaptiveInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
 
-    LaunchedEffect(uiState.flashMode) {
+    LaunchedEffect(imageCapture, uiState.flashMode) {
         imageCapture.flashMode = uiState.flashMode.mode
     }
     
@@ -187,13 +193,7 @@ fun CameraScreen(
                         imageCapture = imageCapture,
                         aspectRatio = uiState.aspectRatio,
                         isFocusLocked = uiState.isFocusLocked,
-                        onMetadataUpdate = { f, iso, ss, res ->
-                            if (res != null) {
-                                viewModel.onCaptureResultReceived(res)
-                            } else {
-                                viewModel.updateLiveMetadata(f, iso, ss, null)
-                            }
-                        },
+                        onMetadataUpdate = viewModel::updateLiveMetadata,
                         onCameraControlUpdate = viewModel::setCameraControl,
                         onFocusTap = viewModel::onFocusTap,
                         onFocusResult = viewModel::onFocusResult,

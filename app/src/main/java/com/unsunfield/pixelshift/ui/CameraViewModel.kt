@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import android.annotation.SuppressLint
+import android.os.Build
+import android.util.Range
 import androidx.annotation.OptIn
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.TotalCaptureResult
@@ -104,6 +106,7 @@ data class CameraUiState(
     val captureFormat: CaptureFormat = CaptureFormat.JPEG,
     val isRawSupported: Boolean = false,
     val rawResolutionLabel: String? = null,
+    val supportsLensShadingMap: Boolean = true,
     val lastThumbnailBitmap: Bitmap? = null
 )
 
@@ -119,8 +122,9 @@ class CameraViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CameraUiState())
     private var activeCameraCharacteristics: CameraCharacteristics? = null
     private var rawCapabilityChecked: Boolean = false
-    private val captureResultsByTimestamp = ConcurrentHashMap<Long, TotalCaptureResult>()
+    private val stillCaptureResultsByTimestamp = ConcurrentHashMap<Long, TotalCaptureResult>()
     private var lastStillCaptureResult: TotalCaptureResult? = null
+    private var exposureCompensationRange: Range<Int> = Range(-12, 12)
 
     init {
         probeBackCameraRawCapability()
@@ -159,15 +163,24 @@ class CameraViewModel @Inject constructor(
         this.cameraControl = control
     }
 
+    private fun checkLensShadingMapSupport(chars: CameraCharacteristics): Boolean {
+        val modes = chars.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_LENS_SHADING_MAP_MODES)
+        return modes?.contains(CameraCharacteristics.STATISTICS_LENS_SHADING_MAP_MODE_ON) ?: true
+    }
+
     private fun probeBackCameraRawCapability() {
         val chars = findBackCameraCharacteristics() ?: return
         activeCameraCharacteristics = chars
         val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-        val rawSupported = caps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true
+        val hasRawCap = caps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true
+        val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(ImageFormat.RAW_SENSOR)
+        val rawSupported = hasRawCap && rawSizes?.isNotEmpty() == true
         rawCapabilityChecked = true
         _uiState.value = _uiState.value.copy(
             isRawSupported = rawSupported,
-            rawResolutionLabel = if (rawSupported) computeRawResolutionLabel(chars) else null
+            rawResolutionLabel = if (rawSupported) computeRawResolutionLabel(chars) else null,
+            supportsLensShadingMap = checkLensShadingMapSupport(chars)
         )
     }
 
@@ -405,8 +418,13 @@ class CameraViewModel @Inject constructor(
         }
     }
 
-    fun onCameraBound(characteristics: CameraCharacteristics, isRawSupported: Boolean) {
+    fun onCameraBound(
+        characteristics: CameraCharacteristics,
+        isRawSupported: Boolean,
+        evRange: Range<Int>
+    ) {
         activeCameraCharacteristics = characteristics
+        exposureCompensationRange = evRange
         rawCapabilityChecked = true
         val rawLabel = if (isRawSupported) computeRawResolutionLabel(characteristics) else null
         val currentFormat = _uiState.value.captureFormat
@@ -418,6 +436,7 @@ class CameraViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(
             isRawSupported = isRawSupported,
             rawResolutionLabel = rawLabel,
+            supportsLensShadingMap = checkLensShadingMapSupport(characteristics),
             captureFormat = nextFormat
         )
         if (!isRawSupported && currentFormat == CaptureFormat.RAW_DNG) {
@@ -441,20 +460,19 @@ class CameraViewModel @Inject constructor(
 
     private var lastCaptureResult: TotalCaptureResult? = null
 
-    fun onCaptureResultReceived(result: TotalCaptureResult) {
+    fun onStillCaptureResultReceived(result: TotalCaptureResult) {
         val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP)
         if (timestamp != null) {
-            captureResultsByTimestamp[timestamp] = result
-            if (captureResultsByTimestamp.size > 32) {
-                val oldestKey = captureResultsByTimestamp.keys.minOrNull()
+            stillCaptureResultsByTimestamp[timestamp] = result
+            if (stillCaptureResultsByTimestamp.size > 64) {
+                val oldestKey = stillCaptureResultsByTimestamp.keys.minOrNull()
                 if (oldestKey != null) {
-                    captureResultsByTimestamp.remove(oldestKey)
+                    stillCaptureResultsByTimestamp.remove(oldestKey)
                 }
             }
         }
-        if (result.get(CaptureResult.CONTROL_CAPTURE_INTENT) == CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE) {
-            lastStillCaptureResult = result
-        }
+        lastStillCaptureResult = result
+        lastCaptureResult = result
         updateLiveMetadata(
             aperture = result.get(CaptureResult.LENS_APERTURE),
             iso = result.get(CaptureResult.SENSOR_SENSITIVITY),
@@ -465,15 +483,37 @@ class CameraViewModel @Inject constructor(
 
     fun updateLiveMetadata(aperture: Float?, iso: Int?, shutterSpeed: Long?, result: TotalCaptureResult?) {
         lastCaptureResult = result
-        
-        _uiState.value = _uiState.value.copy(
-            aperture = aperture?.let { "%.1f".format(it) } ?: "1.8",
-            iso = iso?.toString() ?: "100",
-            shutterSpeed = shutterSpeed?.let { 
-                val ss = 1.0 / (it / 1_000_000_000.0)
-                if (ss >= 1.0) "1/${ss.toInt()}" else "%.1f\"".format(1.0/ss)
-            } ?: "1/125"
-        )
+        if (result != null &&
+            result.get(CaptureResult.CONTROL_CAPTURE_INTENT) == CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE
+        ) {
+            val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP)
+            if (timestamp != null) {
+                stillCaptureResultsByTimestamp[timestamp] = result
+                if (stillCaptureResultsByTimestamp.size > 64) {
+                    val oldestKey = stillCaptureResultsByTimestamp.keys.minOrNull()
+                    if (oldestKey != null) {
+                        stillCaptureResultsByTimestamp.remove(oldestKey)
+                    }
+                }
+            }
+            lastStillCaptureResult = result
+        }
+
+        val newAperture = aperture?.let { "%.1f".format(it) } ?: "1.8"
+        val newIso = iso?.toString() ?: "100"
+        val newShutter = shutterSpeed?.let {
+            val ss = 1.0 / (it / 1_000_000_000.0)
+            if (ss >= 1.0) "1/${ss.toInt()}" else "%.1f\"".format(1.0 / ss)
+        } ?: "1/125"
+
+        val current = _uiState.value
+        if (current.aperture != newAperture || current.iso != newIso || current.shutterSpeed != newShutter) {
+            _uiState.value = current.copy(
+                aperture = newAperture,
+                iso = newIso,
+                shutterSpeed = newShutter
+            )
+        }
     }
 
     fun clearLastResult() {
@@ -897,7 +937,9 @@ class CameraViewModel @Inject constructor(
                             i > totalFrames * 0.75 -> 4
                             else -> 0
                         }
-                        cameraControl?.setExposureCompensationIndex(evIndex.coerceIn(-12, 12))
+                        cameraControl?.setExposureCompensationIndex(
+                            evIndex.coerceIn(exposureCompensationRange.lower, exposureCompensationRange.upper)
+                        )
                         delay(80.milliseconds)
                     }
 
@@ -973,21 +1015,33 @@ class CameraViewModel @Inject constructor(
                 val refResult = referenceResult
                     ?: throw IllegalStateException("Missing Camera2 CaptureResult metadata for DNG")
                 val blackLevels = referenceBlackLevels ?: floatArrayOf(0f, 0f, 0f, 0f)
+                val rawWidth = stacker.width
+                val rawHeight = stacker.height
 
                 updateStatus(
                     getApplication<Application>().getString(R.string.stacking_raw_dng, totalFrames)
                 )
 
+                val (resolvedChars, resolvedResult) = resolveDngMetadata(
+                    logicalChars = characteristics,
+                    totalResult = refResult,
+                    rawWidth = rawWidth,
+                    rawHeight = rawHeight
+                )
+                val hasDistinctFallback = resolvedChars !== characteristics || resolvedResult !== refResult
+
                 val (rawBuffer, thumbnails) = withContext(Dispatchers.Default) {
-                    val stackedShorts = stacker.finalizeToShortArray()
-                    val buffer = RawFrameStacker.shortsToLittleEndianByteBuffer(stackedShorts)
-                    val cfa = characteristics.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)
+                    val buffer = stacker.finalizeToLittleEndianByteBuffer()
+                    rawStacker = null
+                    val cfa = resolvedChars.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)
+                        ?: characteristics.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)
                         ?: CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_RGGB
-                    val neutralColorPoint = refResult.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)
-                    val generatedThumbs = RawThumbnailGenerator.generate(
-                        pixels = stackedShorts,
-                        width = stacker.width,
-                        height = stacker.height,
+                    val neutralColorPoint = resolvedResult.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)
+                        ?: refResult.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)
+                    val generatedThumbs = RawThumbnailGenerator.generateFromLittleEndianBuffer(
+                        buffer = buffer,
+                        width = rawWidth,
+                        height = rawHeight,
                         cfaArrangement = cfa,
                         blackLevelPattern = blackLevels,
                         whiteLevel = referenceWhiteLevel,
@@ -999,33 +1053,38 @@ class CameraViewModel @Inject constructor(
 
                 updateStatus(getApplication<Application>().getString(R.string.finalizing_saving))
 
-                val result = try {
+                val saveResult = try {
                     mediaRepository.saveRawDng(
                         rawBuffer = rawBuffer,
-                        width = stacker.width,
-                        height = stacker.height,
-                        characteristics = characteristics,
-                        captureResult = refResult,
+                        width = rawWidth,
+                        height = rawHeight,
+                        characteristics = resolvedChars,
+                        captureResult = resolvedResult,
                         rotationDegrees = rotationDegrees,
                         frameCount = totalFrames,
-                        thumbnail = thumbnails.sensorOriented
+                        thumbnail = thumbnails.sensorOriented,
+                        fallbackCharacteristics = if (hasDistinctFallback) characteristics else null,
+                        fallbackCaptureResult = if (hasDistinctFallback) refResult else null
                     )
                 } finally {
                     thumbnails.sensorOriented.recycle()
                 }
 
+                val saved = saveResult.getOrNull()
+                val saveError = saveResult.exceptionOrNull()
+
                 withContext(Dispatchers.Main) {
-                    val resMsg = if (result != null) {
+                    val resMsg = if (saved != null) {
                         getApplication<Application>().getString(R.string.raw_dng_saved)
                     } else {
                         thumbnails.displayOriented.recycle()
-                        getApplication<Application>().getString(R.string.capture_failed)
+                        "Error: ${saveError?.message ?: "DNG save failed"}"
                     }
                     _uiState.value = _uiState.value.copy(
                         lastResult = resMsg,
-                        lastResultUri = result?.second?.toString(),
-                        lastThumbnailUri = result?.second,
-                        lastThumbnailBitmap = if (result != null) thumbnails.displayOriented else _uiState.value.lastThumbnailBitmap,
+                        lastResultUri = saved?.second?.toString(),
+                        lastThumbnailUri = saved?.second,
+                        lastThumbnailBitmap = if (saved != null) thumbnails.displayOriented else _uiState.value.lastThumbnailBitmap,
                         captureProgress = 1.0f,
                         isCapturing = false,
                         processingStatus = null
@@ -1053,10 +1112,61 @@ class CameraViewModel @Inject constructor(
         }
     }
 
+    private fun characteristicsMatchRawSize(
+        chars: CameraCharacteristics,
+        rawWidth: Int,
+        rawHeight: Int
+    ): Boolean {
+        val preCorr = chars.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)
+        if (preCorr != null && preCorr.width() == rawWidth && preCorr.height() == rawHeight) {
+            return true
+        }
+        val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+        if (pixelArray != null && pixelArray.width == rawWidth && pixelArray.height == rawHeight) {
+            return true
+        }
+        return false
+    }
+
+    private fun resolveDngMetadata(
+        logicalChars: CameraCharacteristics,
+        totalResult: TotalCaptureResult,
+        rawWidth: Int,
+        rawHeight: Int
+    ): Pair<CameraCharacteristics, CaptureResult> {
+        val logicalHasColor = logicalChars.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1) != null
+        val logicalMatches = characteristicsMatchRawSize(logicalChars, rawWidth, rawHeight) && logicalHasColor
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val activePhysicalId = totalResult.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+            if (!activePhysicalId.isNullOrEmpty()) {
+                val cameraManager = getApplication<Application>().getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                val physicalChars = runCatching {
+                    cameraManager.getCameraCharacteristics(activePhysicalId)
+                }.getOrNull()
+                if (physicalChars != null) {
+                    val physicalHasColor = physicalChars.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1) != null
+                    val physicalMatches = characteristicsMatchRawSize(physicalChars, rawWidth, rawHeight) && physicalHasColor
+                    if ((!logicalMatches && physicalMatches) || (!logicalHasColor && physicalHasColor)) {
+                        val physicalResult: CaptureResult? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            totalResult.physicalCameraTotalResults[activePhysicalId]
+                                ?: totalResult.physicalCameraResults[activePhysicalId]
+                        } else {
+                            @Suppress("DEPRECATION")
+                            totalResult.physicalCameraResults[activePhysicalId]
+                        }
+                        return physicalChars to (physicalResult ?: totalResult)
+                    }
+                }
+            }
+        }
+        return logicalChars to totalResult
+    }
+
     private suspend fun awaitCaptureResultForTimestamp(timestampNs: Long): TotalCaptureResult? {
         if (timestampNs > 0L) {
-            repeat(15) {
-                captureResultsByTimestamp[timestampNs]?.let { return it }
+            repeat(60) {
+                stillCaptureResultsByTimestamp[timestampNs]?.let { return it }
                 delay(10.milliseconds)
             }
         }

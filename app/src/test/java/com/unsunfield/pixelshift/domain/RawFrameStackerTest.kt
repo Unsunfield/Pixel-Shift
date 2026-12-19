@@ -179,4 +179,32 @@ class RawFrameStackerTest {
         assertEquals(3, RawFrameStacker.rotationDegreesToExifOrientation(180))
         assertEquals(8, RawFrameStacker.rotationDegreesToExifOrientation(270))
     }
+
+    @Test
+    fun finalizeToLittleEndianByteBufferMatchesShortArrayOutput() {
+        val width = 6
+        val height = 4
+        val blackLevels = floatArrayOf(64f, 65f, 66f, 67f)
+        val stackerA = RawFrameStacker(width, height, blackLevels, whiteLevel = 16383)
+        val stackerB = RawFrameStacker(width, height, blackLevels, whiteLevel = 16383)
+
+        for (f in 0 until 3) {
+            val frame = IntArray(width * height) { idx -> 120 + idx * 31 + f * 7 }
+            stackerA.addRawFrame(frame)
+            stackerB.addRawFrame(frame)
+        }
+
+        val expectedBuf = RawFrameStacker.shortsToLittleEndianByteBuffer(stackerA.finalizeToShortArray())
+        val actualBuf = stackerB.finalizeToLittleEndianByteBuffer()
+
+        assertEquals(ByteOrder.LITTLE_ENDIAN, actualBuf.order())
+        assertEquals(0, actualBuf.position())
+        assertEquals(expectedBuf.remaining(), actualBuf.remaining())
+
+        val expectedBytes = ByteArray(expectedBuf.remaining())
+        val actualBytes = ByteArray(actualBuf.remaining())
+        expectedBuf.get(expectedBytes)
+        actualBuf.get(actualBytes)
+        assertTrue("Direct ByteBuffer output must match ShortArray conversion byte-for-byte", expectedBytes.contentEquals(actualBytes))
+    }
 }

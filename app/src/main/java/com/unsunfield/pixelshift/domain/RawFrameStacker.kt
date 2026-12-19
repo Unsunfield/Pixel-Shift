@@ -183,6 +183,59 @@ class RawFrameStacker(
         return out
     }
 
+    fun finalizeToLittleEndianByteBuffer(): ByteBuffer {
+        require(frameCount > 0) { "At least one RAW frame is required to finalize" }
+
+        val totalBytes = pixelCount * 2
+        val buffer = try {
+            ByteBuffer.allocateDirect(totalBytes)
+        } catch (_: OutOfMemoryError) {
+            ByteBuffer.allocate(totalBytes)
+        }
+        buffer.order(ByteOrder.LITTLE_ENDIAN)
+
+        val chunk = ByteArray(CHUNK_SHORTS * 2)
+        var chunkIdx = 0
+
+        val bl0 = blackLevels[0]
+        val bl1 = blackLevels[1]
+        val bl2 = blackLevels[2]
+        val bl3 = blackLevels[3]
+        val wArr = pixelWeightSum
+        val uniformW = uniformWeightSum.toFloat()
+
+        for (y in 0 until height) {
+            val rowOffset = y * width
+            val isOddRow = (y and 1) == 1
+            val blEven = if (isOddRow) bl2 else bl0
+            val blOdd = if (isOddRow) bl3 else bl1
+
+            for (x in 0 until width) {
+                val idx = rowOffset + x
+                val bl = if ((x and 1) == 0) blEven else blOdd
+                val wSum = if (usePerPixelWeights) wArr!![idx] else uniformW
+                val stacked = if (wSum > 0f) {
+                    round(accum[idx] / wSum + bl).toInt().coerceIn(0, whiteLevel)
+                } else {
+                    whiteLevel
+                }
+                val byteOff = chunkIdx * 2
+                chunk[byteOff] = (stacked and 0xFF).toByte()
+                chunk[byteOff + 1] = ((stacked ushr 8) and 0xFF).toByte()
+                chunkIdx++
+                if (chunkIdx == CHUNK_SHORTS) {
+                    buffer.put(chunk, 0, chunkIdx * 2)
+                    chunkIdx = 0
+                }
+            }
+        }
+        if (chunkIdx > 0) {
+            buffer.put(chunk, 0, chunkIdx * 2)
+        }
+        buffer.flip()
+        return buffer
+    }
+
     private fun resolveExposureScaling(exposure: RawFrameExposure): Pair<Float, Float> {
         if (frameCount == 0) {
             referenceExposure = exposure.effectiveExposure()

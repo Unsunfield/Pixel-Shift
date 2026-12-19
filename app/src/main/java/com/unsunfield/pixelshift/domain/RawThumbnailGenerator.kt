@@ -5,6 +5,8 @@ import android.graphics.Matrix
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.DngCreator
 import android.util.Rational
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.pow
@@ -25,6 +27,53 @@ object RawThumbnailGenerator {
         neutralColorPoint: Array<Rational>?,
         rotationDegrees: Int,
         maxDim: Int = DngCreator.MAX_THUMBNAIL_DIMENSION
+    ): RawThumbnails {
+        return generateInternal(
+            width = width,
+            height = height,
+            cfaArrangement = cfaArrangement,
+            blackLevelPattern = blackLevelPattern,
+            whiteLevel = whiteLevel,
+            neutralColorPoint = neutralColorPoint,
+            rotationDegrees = rotationDegrees,
+            maxDim = maxDim
+        ) { index -> pixels[index].toInt() and 0xFFFF }
+    }
+
+    fun generateFromLittleEndianBuffer(
+        buffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        cfaArrangement: Int,
+        blackLevelPattern: FloatArray,
+        whiteLevel: Int,
+        neutralColorPoint: Array<Rational>?,
+        rotationDegrees: Int,
+        maxDim: Int = DngCreator.MAX_THUMBNAIL_DIMENSION
+    ): RawThumbnails {
+        val dup = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        return generateInternal(
+            width = width,
+            height = height,
+            cfaArrangement = cfaArrangement,
+            blackLevelPattern = blackLevelPattern,
+            whiteLevel = whiteLevel,
+            neutralColorPoint = neutralColorPoint,
+            rotationDegrees = rotationDegrees,
+            maxDim = maxDim
+        ) { index -> dup.getShort(index * 2).toInt() and 0xFFFF }
+    }
+
+    private inline fun generateInternal(
+        width: Int,
+        height: Int,
+        cfaArrangement: Int,
+        blackLevelPattern: FloatArray,
+        whiteLevel: Int,
+        neutralColorPoint: Array<Rational>?,
+        rotationDegrees: Int,
+        maxDim: Int,
+        readPixel: (index: Int) -> Int
     ): RawThumbnails {
         val safeMaxDim = maxDim.coerceAtLeast(1)
         val quadStep = max(1, ceil(max(width, height).toFloat() / (2f * safeMaxDim)).toInt())
@@ -56,10 +105,10 @@ object RawThumbnailGenerator {
                 val srcX = (qx * 2 * quadStep).coerceAtMost((width - 2).coerceAtLeast(0))
                 val x1 = (srcX + 1).coerceAtMost(width - 1)
 
-                val p0 = pixels[row0 + srcX].toInt() and 0xFFFF
-                val p1 = pixels[row0 + x1].toInt() and 0xFFFF
-                val p2 = pixels[row1 + srcX].toInt() and 0xFFFF
-                val p3 = pixels[row1 + x1].toInt() and 0xFFFF
+                val p0 = readPixel(row0 + srcX)
+                val p1 = readPixel(row0 + x1)
+                val p2 = readPixel(row1 + srcX)
+                val p3 = readPixel(row1 + x1)
 
                 val c0 = ((p0 - bl0) / r0).coerceIn(0f, 1f)
                 val c1 = ((p1 - bl1) / r1).coerceIn(0f, 1f)

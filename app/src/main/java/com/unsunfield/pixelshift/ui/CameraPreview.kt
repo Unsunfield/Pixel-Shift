@@ -40,7 +40,7 @@ fun CameraPreview(
     onFocusResult: (Boolean) -> Unit = {},
     isFocusLocked: Boolean = false,
     scaleType: PreviewView.ScaleType = PreviewView.ScaleType.FILL_CENTER,
-    onCameraBound: (CameraCharacteristics, Boolean) -> Unit = { _, _ -> },
+    onCameraBound: (CameraCharacteristics, Boolean, android.util.Range<Int>) -> Unit = { _, _, _ -> },
     onRawBindFailed: () -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -59,7 +59,8 @@ fun CameraPreview(
     // Kamera kurulumunu LaunchedEffect ile sadece gerekli durumlarda yapıyoruz
     LaunchedEffect(imageCapture, aspectRatio, lifecycleOwner) {
         val cameraProvider = cameraProviderFuture.get()
-        val previewAspectRatio = if (imageCapture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW) {
+        val isRawMode = imageCapture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW
+        val previewAspectRatio = if (isRawMode) {
             androidx.camera.core.AspectRatio.RATIO_4_3
         } else {
             aspectRatio.toCameraX()
@@ -76,6 +77,13 @@ fun CameraPreview(
                     CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
                     CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
                 )
+
+                if (isRawMode) {
+                    extender.setCaptureRequestOption(
+                        CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE,
+                        CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON
+                    )
+                }
                 
                 extender.setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
                     override fun onCaptureCompleted(
@@ -117,11 +125,11 @@ fun CameraPreview(
             val rawCaps = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
             val rawSupported = capabilities.supportedOutputFormats.contains(ImageCapture.OUTPUT_FORMAT_RAW) &&
                 (rawCaps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true)
-            onCameraBound(characteristics, rawSupported)
+            onCameraBound(characteristics, rawSupported, camera.cameraInfo.exposureState.exposureCompensationRange)
             
         } catch (e: Exception) {
             android.util.Log.e("PixelShift", "Camera binding failed: ${e.message}")
-            if (imageCapture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW) {
+            if (isRawMode) {
                 onRawBindFailed()
             }
         }

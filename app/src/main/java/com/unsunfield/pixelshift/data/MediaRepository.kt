@@ -85,8 +85,10 @@ class MediaRepository @Inject constructor(
         captureResult: CaptureResult,
         rotationDegrees: Int,
         frameCount: Int,
-        thumbnail: Bitmap? = null
-    ): Pair<String, Uri>? {
+        thumbnail: Bitmap? = null,
+        fallbackCharacteristics: CameraCharacteristics? = null,
+        fallbackCaptureResult: CaptureResult? = null
+    ): Result<Pair<String, Uri>> {
         return withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
             val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
@@ -107,26 +109,48 @@ class MediaRepository @Inject constructor(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             }
 
-            val dngUri = resolver.insert(collection, contentValues) ?: return@withContext null
+            val dngUri = resolver.insert(collection, contentValues)
+                ?: return@withContext Result.failure(
+                    IllegalStateException("Failed to create MediaStore entry for $fileName")
+                )
 
             try {
-                val outputStream = resolver.openOutputStream(dngUri)
-                    ?: throw IllegalStateException("Failed to open output stream for $dngUri")
-                outputStream.use { stream ->
-                    DngCreator(characteristics, captureResult).use { dngCreator ->
-                        dngCreator.setOrientation(
-                            RawFrameStacker.rotationDegreesToExifOrientation(rotationDegrees)
-                        )
-                        dngCreator.setDescription("Pixel Shift RAW ($frameCount frames stacked)")
-                        if (thumbnail != null &&
-                            thumbnail.width <= DngCreator.MAX_THUMBNAIL_DIMENSION &&
-                            thumbnail.height <= DngCreator.MAX_THUMBNAIL_DIMENSION
-                        ) {
-                            runCatching { dngCreator.setThumbnail(thumbnail) }
-                        }
-                        rawBuffer.rewind()
-                        dngCreator.writeByteBuffer(stream, Size(width, height), rawBuffer, 0L)
+                try {
+                    writeDngToUri(
+                        dngUri = dngUri,
+                        rawBuffer = rawBuffer,
+                        width = width,
+                        height = height,
+                        characteristics = characteristics,
+                        captureResult = captureResult,
+                        rotationDegrees = rotationDegrees,
+                        frameCount = frameCount,
+                        thumbnail = thumbnail,
+                        mode = "w"
+                    )
+                } catch (primaryError: Exception) {
+                    val canRetryWithFallback = (primaryError is IllegalArgumentException || primaryError is IllegalStateException) &&
+                        fallbackCharacteristics != null &&
+                        fallbackCaptureResult != null
+                    if (!canRetryWithFallback) {
+                        throw primaryError
                     }
+                    android.util.Log.w(
+                        "PixelShift",
+                        "Primary DngCreator metadata failed (${primaryError.message}); retrying with fallback metadata"
+                    )
+                    writeDngToUri(
+                        dngUri = dngUri,
+                        rawBuffer = rawBuffer,
+                        width = width,
+                        height = height,
+                        characteristics = fallbackCharacteristics,
+                        captureResult = fallbackCaptureResult,
+                        rotationDegrees = rotationDegrees,
+                        frameCount = frameCount,
+                        thumbnail = thumbnail,
+                        mode = "wt"
+                    )
                 }
 
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -144,11 +168,48 @@ class MediaRepository @Inject constructor(
                         null
                     )
                 }
-                fileName to dngUri
+                Result.success(fileName to dngUri)
             } catch (e: Exception) {
                 android.util.Log.e("PixelShift", "Save RAW DNG Error: ${e.message}", e)
                 resolver.delete(dngUri, null, null)
-                null
+                Result.failure(e)
+            }
+        }
+    }
+
+    private fun writeDngToUri(
+        dngUri: Uri,
+        rawBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        characteristics: CameraCharacteristics,
+        captureResult: CaptureResult,
+        rotationDegrees: Int,
+        frameCount: Int,
+        thumbnail: Bitmap?,
+        mode: String
+    ) {
+        val resolver = context.contentResolver
+        val outputStream = if (mode == "wt") {
+            resolver.openOutputStream(dngUri, "wt") ?: resolver.openOutputStream(dngUri)
+        } else {
+            resolver.openOutputStream(dngUri)
+        } ?: throw IllegalStateException("Failed to open output stream for $dngUri")
+
+        outputStream.use { stream ->
+            DngCreator(characteristics, captureResult).use { dngCreator ->
+                dngCreator.setOrientation(
+                    RawFrameStacker.rotationDegreesToExifOrientation(rotationDegrees)
+                )
+                dngCreator.setDescription("Pixel Shift RAW ($frameCount frames stacked)")
+                if (thumbnail != null &&
+                    thumbnail.width <= DngCreator.MAX_THUMBNAIL_DIMENSION &&
+                    thumbnail.height <= DngCreator.MAX_THUMBNAIL_DIMENSION
+                ) {
+                    runCatching { dngCreator.setThumbnail(thumbnail) }
+                }
+                rawBuffer.rewind()
+                dngCreator.writeByteBuffer(stream, Size(width, height), rawBuffer, 0L)
             }
         }
     }
