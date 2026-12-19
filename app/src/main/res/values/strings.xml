@@ -56,4 +56,14 @@
     <string name="ram_always_clean">ALWAYS CLEAN</string>
     <string name="ram_clean_now">CLEAN NOW</string>
     <string name="ram_keep_all">KEEP ALL</string>
+    <string name="output_format_label">OUTPUT FORMAT</string>
+    <string name="raw_dng_mode">RAW (DNG) CAPTURE</string>
+    <string name="raw_dng_mode_description">Capture every frame in true 16-bit sensor RAW and stack into a DNG file</string>
+    <string name="raw_short">RAW</string>
+    <string name="jpeg_short">JPEG</string>
+    <string name="raw_native_sensor_note">16-bit Sensor RAW · Native Resolution</string>
+    <string name="raw_not_supported">RAW (DNG) capture is not supported on this camera.</string>
+    <string name="capturing_raw_frame">Capturing RAW Frame %1$d/%2$d&#8230;</string>
+    <string name="stacking_raw_dng">Stacking %1$d RAW frames into DNG&#8230;</string>
+    <string name="raw_dng_saved">RAW DNG: SAVED</string>
 </resources>

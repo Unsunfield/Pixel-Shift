@@ -30,7 +30,9 @@ import com.google.accompanist.permissions.rememberPermissionState
 import androidx.camera.core.ImageCapture
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.TotalCaptureResult
 import android.graphics.ImageFormat
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -94,19 +96,46 @@ fun CameraScreen(
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
+    val useRawOutput = uiState.captureFormat == CaptureFormat.RAW_DNG && uiState.isRawSupported
+
     @SuppressLint("RestrictedApi")
-    val imageCapture = remember(uiState.aspectRatio) {
+    val imageCapture = remember(uiState.aspectRatio, useRawOutput) {
         val builder = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-            .setTargetAspectRatio(uiState.aspectRatio.toCameraX())
-        
-        // Fix horizontal lines: Enable Antibanding to prevent flicker from artificial light
-        @ExperimentalCamera2Interop
-        Camera2Interop.Extender(builder).setCaptureRequestOption(
-            CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
-            CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
-        )
-        
+
+        if (useRawOutput) {
+            builder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW)
+            @OptIn(ExperimentalCamera2Interop::class)
+            val extender = Camera2Interop.Extender(builder)
+            extender.setCaptureRequestOption(
+                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
+                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
+            )
+            extender.setCaptureRequestOption(
+                CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE,
+                CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON
+            )
+            extender.setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(
+                    session: CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: TotalCaptureResult
+                ) {
+                    viewModel.onCaptureResultReceived(result)
+                }
+            })
+        } else {
+            builder
+                .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG)
+                .setTargetAspectRatio(uiState.aspectRatio.toCameraX())
+            // Fix horizontal lines: Enable Antibanding to prevent flicker from artificial light
+            @OptIn(ExperimentalCamera2Interop::class)
+            Camera2Interop.Extender(builder).setCaptureRequestOption(
+                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
+                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
+            )
+        }
+
         builder.build()
     }
 
@@ -158,12 +187,22 @@ fun CameraScreen(
                         imageCapture = imageCapture,
                         aspectRatio = uiState.aspectRatio,
                         isFocusLocked = uiState.isFocusLocked,
-                        onMetadataUpdate = viewModel::updateLiveMetadata,
+                        onMetadataUpdate = { f, iso, ss, res ->
+                            if (res != null) {
+                                viewModel.onCaptureResultReceived(res)
+                            } else {
+                                viewModel.updateLiveMetadata(f, iso, ss, null)
+                            }
+                        },
                         onCameraControlUpdate = viewModel::setCameraControl,
                         onFocusTap = viewModel::onFocusTap,
-                        onFocusResult = viewModel::onFocusResult
+                        onFocusResult = viewModel::onFocusResult,
+                        onCameraBound = viewModel::onCameraBound,
+                        onRawBindFailed = viewModel::onRawBindFailed
                     )
-                    AspectRatioOverlay(aspectRatio = uiState.aspectRatio)
+                    if (uiState.captureFormat == CaptureFormat.JPEG) {
+                        AspectRatioOverlay(aspectRatio = uiState.aspectRatio)
+                    }
 
                     uiState.focusPoint?.let { offset ->
                         FocusIndicator(
@@ -204,6 +243,24 @@ fun CameraScreen(
                             .align(Alignment.CenterStart)
                             .padding(start = 16.dp)
                             .padding(top = innerPadding.calculateTopPadding())
+                    )
+
+                    FormatBadgeChip(
+                        captureFormat = uiState.captureFormat,
+                        onClick = {
+                            if (!uiState.isCapturing) {
+                                val next = if (uiState.captureFormat == CaptureFormat.RAW_DNG) {
+                                    CaptureFormat.JPEG
+                                } else {
+                                    CaptureFormat.RAW_DNG
+                                }
+                                viewModel.setCaptureFormat(next)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .statusBarsPadding()
+                            .padding(top = 8.dp, start = 12.dp)
                     )
 
                     Text(
@@ -326,10 +383,15 @@ fun CameraScreen(
                                     .padding(top = innerPadding.calculateTopPadding()),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                val resLabel = if (uiState.captureFormat == CaptureFormat.RAW_DNG) {
+                                    uiState.rawResolutionLabel?.let { "RAW $it" } ?: "RAW"
+                                } else {
+                                    uiState.resolutionScale.displayName
+                                }
                                 InfoDisplay(label = "F", value = uiState.aperture, color = CameraTextGold)
                                 InfoDisplay(label = "ISO", value = uiState.iso, color = CameraTextGold)
                                 InfoDisplay(label = "SHUTTER", value = uiState.shutterSpeed, color = CameraTextGold)
-                                InfoDisplay(label = "RES", value = uiState.resolutionScale.displayName, color = CameraTextGold)
+                                InfoDisplay(label = "RES", value = resLabel, color = CameraTextGold)
                             }
 
                             CameraControls(
@@ -366,10 +428,15 @@ fun CameraScreen(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            val resLabel = if (uiState.captureFormat == CaptureFormat.RAW_DNG) {
+                                uiState.rawResolutionLabel?.let { "RAW $it" } ?: "RAW"
+                            } else {
+                                uiState.resolutionScale.displayName
+                            }
                             InfoDisplay(label = "F", value = uiState.aperture, color = CameraTextGold)
                             InfoDisplay(label = "ISO", value = uiState.iso, color = CameraTextGold)
                             InfoDisplay(label = "SHUTTER", value = uiState.shutterSpeed, color = CameraTextGold)
-                            InfoDisplay(label = "RES", value = uiState.resolutionScale.displayName, color = CameraTextGold)
+                            InfoDisplay(label = "RES", value = resLabel, color = CameraTextGold)
                         }
                         
                         Box(
@@ -544,6 +611,7 @@ fun CameraScreen(
                         onAspectRatioChange = viewModel::setAspectRatio,
                         onResolutionScaleChange = viewModel::setResolutionScale,
                         onFlashModeChange = viewModel::setFlashMode,
+                        onCaptureFormatChange = viewModel::setCaptureFormat,
                         modifier = Modifier
                             .fillMaxWidth()
                     )
@@ -801,9 +869,10 @@ fun CameraControls(
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
                 modifier = Modifier.size(utilitySize)
             ) {
-                if (uiState.lastThumbnailUri != null) {
+                val thumbModel: Any? = uiState.lastThumbnailBitmap ?: uiState.lastThumbnailUri
+                if (thumbModel != null) {
                     AsyncImage(
-                        model = uiState.lastThumbnailUri,
+                        model = thumbModel,
                         contentDescription = stringResource(R.string.gallery_desc),
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -830,6 +899,37 @@ fun CameraControls(
     }
 }
 
+@Composable
+fun FormatBadgeChip(
+    captureFormat: CaptureFormat,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isRaw = captureFormat == CaptureFormat.RAW_DNG
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (isRaw) CameraTextGold.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.45f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isRaw) CameraTextGold else Color.White.copy(alpha = 0.25f)
+        ),
+        modifier = modifier
+    ) {
+        Text(
+            text = if (isRaw) "${stringResource(R.string.raw_short)} · DNG" else stringResource(R.string.jpeg_short),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = if (isRaw) CameraTextGold else CameraTextWhite.copy(alpha = 0.85f),
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 1.sp
+            )
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickSettingsContent(
@@ -837,11 +937,13 @@ fun QuickSettingsContent(
     onAspectRatioChange: (AspectRatio) -> Unit,
     onResolutionScaleChange: (ResolutionScale) -> Unit,
     onFlashModeChange: (FlashMode) -> Unit,
+    onCaptureFormatChange: (CaptureFormat) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
             .background(CameraBodyBlack)
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(24.dp)
@@ -854,6 +956,46 @@ fun QuickSettingsContent(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
             )
         )
+
+        // Output Format (JPEG vs True RAW DNG)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.output_format_label), color = CameraTextWhite.copy(alpha = 0.5f), fontSize = 10.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                MenuItem(
+                    selected = uiState.captureFormat == CaptureFormat.JPEG,
+                    onClick = { onCaptureFormatChange(CaptureFormat.JPEG) },
+                    label = stringResource(R.string.jpeg_short),
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                )
+                MenuItem(
+                    selected = uiState.captureFormat == CaptureFormat.RAW_DNG,
+                    onClick = { onCaptureFormatChange(CaptureFormat.RAW_DNG) },
+                    label = "${stringResource(R.string.raw_short)} (DNG)",
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                )
+            }
+            if (uiState.captureFormat == CaptureFormat.RAW_DNG) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.raw_native_sensor_note),
+                    color = CameraTextGold.copy(alpha = 0.85f),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center
+                )
+            } else if (!uiState.isRawSupported) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.raw_not_supported),
+                    color = CameraTextWhite.copy(alpha = 0.45f),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
 
         // Resolution Scale (New Hardware Option)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

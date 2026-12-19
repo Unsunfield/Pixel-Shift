@@ -93,15 +93,40 @@ fun GalleryScreen(
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 items(images) { image ->
-                    AsyncImage(
-                        model = image.uri,
-                        contentDescription = null,
+                    Box(
                         modifier = Modifier
                             .aspectRatio(1f)
                             .background(CameraBodyGrey)
-                            .clickable { onImageClick(image.uri.toString()) },
-                        contentScale = ContentScale.Crop
-                    )
+                            .clickable { onImageClick(image.uri.toString()) }
+                    ) {
+                        AsyncImage(
+                            model = image.uri,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                        if (image.name.endsWith(".dng", ignoreCase = true)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp)
+                                    .background(
+                                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.7f),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(3.dp)
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.raw_short),
+                                    color = CameraTextGold,
+                                    fontSize = 9.sp,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -11,8 +11,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
@@ -37,7 +39,9 @@ fun CameraPreview(
     onFocusTap: (Offset, Boolean) -> Unit = { _, _ -> },
     onFocusResult: (Boolean) -> Unit = {},
     isFocusLocked: Boolean = false,
-    scaleType: PreviewView.ScaleType = PreviewView.ScaleType.FILL_CENTER
+    scaleType: PreviewView.ScaleType = PreviewView.ScaleType.FILL_CENTER,
+    onCameraBound: (CameraCharacteristics, Boolean) -> Unit = { _, _ -> },
+    onRawBindFailed: () -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
@@ -55,9 +59,14 @@ fun CameraPreview(
     // Kamera kurulumunu LaunchedEffect ile sadece gerekli durumlarda yapıyoruz
     LaunchedEffect(imageCapture, aspectRatio, lifecycleOwner) {
         val cameraProvider = cameraProviderFuture.get()
-        
+        val previewAspectRatio = if (imageCapture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW) {
+            androidx.camera.core.AspectRatio.RATIO_4_3
+        } else {
+            aspectRatio.toCameraX()
+        }
+
         val preview = Preview.Builder()
-            .setTargetAspectRatio(aspectRatio.toCameraX())
+            .setTargetAspectRatio(previewAspectRatio)
             .also { builder ->
                 @OptIn(ExperimentalCamera2Interop::class)
                 val extender = Camera2Interop.Extender(builder)
@@ -101,9 +110,20 @@ fun CameraPreview(
             onCameraControlUpdate(camera.cameraControl)
             cameraControlInternal = camera.cameraControl
             camera.cameraControl.setExposureCompensationIndex(0) // Reset to 0 to avoid forcing high shutter speeds
+
+            @OptIn(ExperimentalCamera2Interop::class)
+            val characteristics = Camera2CameraInfo.extractCameraCharacteristics(camera.cameraInfo)
+            val capabilities = ImageCapture.getImageCaptureCapabilities(camera.cameraInfo)
+            val rawCaps = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+            val rawSupported = capabilities.supportedOutputFormats.contains(ImageCapture.OUTPUT_FORMAT_RAW) &&
+                (rawCaps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true)
+            onCameraBound(characteristics, rawSupported)
             
         } catch (e: Exception) {
             android.util.Log.e("PixelShift", "Camera binding failed: ${e.message}")
+            if (imageCapture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW) {
+                onRawBindFailed()
+            }
         }
     }
 

@@ -65,6 +65,7 @@ import com.unsunfield.pixelshift.domain.*
 import com.unsunfield.pixelshift.data.*
 import com.unsunfield.pixelshift.utils.*
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 data class CameraUiState(
@@ -99,7 +100,11 @@ data class CameraUiState(
     val showUltraResWarning: Boolean = false,
     val ultraResWarningEnabled: Boolean = false,
     val showRamWarning: Boolean = false,
-    val ramOptimizationEnabled: Boolean = true
+    val ramOptimizationEnabled: Boolean = true,
+    val captureFormat: CaptureFormat = CaptureFormat.JPEG,
+    val isRawSupported: Boolean = false,
+    val rawResolutionLabel: String? = null,
+    val lastThumbnailBitmap: Bitmap? = null
 )
 
 @HiltViewModel
@@ -112,10 +117,20 @@ class CameraViewModel @Inject constructor(
     private val ramManager: RamManager
 ) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(CameraUiState())
+    private var activeCameraCharacteristics: CameraCharacteristics? = null
+    private var rawCapabilityChecked: Boolean = false
+    private val captureResultsByTimestamp = ConcurrentHashMap<Long, TotalCaptureResult>()
+    private var lastStillCaptureResult: TotalCaptureResult? = null
 
     init {
+        probeBackCameraRawCapability()
         viewModelScope.launch {
             settingsRepository.settingsFlow.collect { settings ->
+                val effectiveFormat = if (rawCapabilityChecked && !_uiState.value.isRawSupported) {
+                    CaptureFormat.JPEG
+                } else {
+                    settings.captureFormat
+                }
                 _uiState.value = _uiState.value.copy(
                     aspectRatio = settings.aspectRatio,
                     frameCount = settings.frameCount,
@@ -130,7 +145,8 @@ class CameraViewModel @Inject constructor(
                     hardwareShutterEnabled = settings.hardwareShutterEnabled,
                     antiGhostingEnabled = settings.antiGhostingEnabled,
                     ultraResWarningEnabled = settings.ultraResWarningEnabled,
-                    ramOptimizationEnabled = settings.ramOptimizationEnabled
+                    ramOptimizationEnabled = settings.ramOptimizationEnabled,
+                    captureFormat = effectiveFormat
                 )
             }
         }
@@ -141,6 +157,42 @@ class CameraViewModel @Inject constructor(
     
     fun setCameraControl(control: CameraControl) {
         this.cameraControl = control
+    }
+
+    private fun probeBackCameraRawCapability() {
+        val chars = findBackCameraCharacteristics() ?: return
+        activeCameraCharacteristics = chars
+        val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+        val rawSupported = caps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true
+        rawCapabilityChecked = true
+        _uiState.value = _uiState.value.copy(
+            isRawSupported = rawSupported,
+            rawResolutionLabel = if (rawSupported) computeRawResolutionLabel(chars) else null
+        )
+    }
+
+    private fun findBackCameraCharacteristics(): CameraCharacteristics? {
+        return try {
+            val cameraManager = getApplication<Application>().getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            for (id in cameraManager.cameraIdList) {
+                val chars = cameraManager.getCameraCharacteristics(id)
+                if (chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK) {
+                    return chars
+                }
+            }
+            cameraManager.cameraIdList.firstOrNull()?.let { cameraManager.getCameraCharacteristics(it) }
+        } catch (e: Exception) {
+            android.util.Log.w("PixelShift", "Failed to probe camera characteristics: ${e.message}")
+            null
+        }
+    }
+
+    private fun computeRawResolutionLabel(chars: CameraCharacteristics): String? {
+        val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return null
+        val sizes = map.getOutputSizes(ImageFormat.RAW_SENSOR) ?: return null
+        val maxSize = sizes.maxByOrNull { it.width.toLong() * it.height.toLong() } ?: return null
+        val mp = ((maxSize.width.toLong() * maxSize.height.toLong()) / 1_000_000.0).toInt()
+        return if (mp > 0) "${mp}MP" else "${maxSize.width}x${maxSize.height}"
     }
 
     fun onFocusTap(offset: Offset, isLongPress: Boolean = false) {
@@ -222,6 +274,11 @@ class CameraViewModel @Inject constructor(
             antiGhostingEnabled = persisted.antiGhostingEnabled,
             ultraResWarningEnabled = persisted.ultraResWarningEnabled,
             ramOptimizationEnabled = persisted.ramOptimizationEnabled,
+            captureFormat = if (rawCapabilityChecked && !transient.isRawSupported) {
+                CaptureFormat.JPEG
+            } else {
+                persisted.captureFormat
+            },
             stability = stability
         )
     }.stateIn(
@@ -335,7 +392,76 @@ class CameraViewModel @Inject constructor(
         }
     }
 
+    fun setCaptureFormat(format: CaptureFormat) {
+        if (format == CaptureFormat.RAW_DNG && !_uiState.value.isRawSupported) {
+            _uiState.value = _uiState.value.copy(
+                lastResult = getApplication<Application>().getString(R.string.raw_not_supported)
+            )
+            return
+        }
+        _uiState.value = _uiState.value.copy(captureFormat = format)
+        viewModelScope.launch {
+            settingsRepository.updateCaptureFormat(format)
+        }
+    }
+
+    fun onCameraBound(characteristics: CameraCharacteristics, isRawSupported: Boolean) {
+        activeCameraCharacteristics = characteristics
+        rawCapabilityChecked = true
+        val rawLabel = if (isRawSupported) computeRawResolutionLabel(characteristics) else null
+        val currentFormat = _uiState.value.captureFormat
+        val nextFormat = if (!isRawSupported && currentFormat == CaptureFormat.RAW_DNG) {
+            CaptureFormat.JPEG
+        } else {
+            currentFormat
+        }
+        _uiState.value = _uiState.value.copy(
+            isRawSupported = isRawSupported,
+            rawResolutionLabel = rawLabel,
+            captureFormat = nextFormat
+        )
+        if (!isRawSupported && currentFormat == CaptureFormat.RAW_DNG) {
+            viewModelScope.launch {
+                settingsRepository.updateCaptureFormat(CaptureFormat.JPEG)
+            }
+        }
+    }
+
+    fun onRawBindFailed() {
+        _uiState.value = _uiState.value.copy(
+            captureFormat = CaptureFormat.JPEG,
+            isRawSupported = false,
+            rawResolutionLabel = null,
+            lastResult = getApplication<Application>().getString(R.string.raw_not_supported)
+        )
+        viewModelScope.launch {
+            settingsRepository.updateCaptureFormat(CaptureFormat.JPEG)
+        }
+    }
+
     private var lastCaptureResult: TotalCaptureResult? = null
+
+    fun onCaptureResultReceived(result: TotalCaptureResult) {
+        val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP)
+        if (timestamp != null) {
+            captureResultsByTimestamp[timestamp] = result
+            if (captureResultsByTimestamp.size > 32) {
+                val oldestKey = captureResultsByTimestamp.keys.minOrNull()
+                if (oldestKey != null) {
+                    captureResultsByTimestamp.remove(oldestKey)
+                }
+            }
+        }
+        if (result.get(CaptureResult.CONTROL_CAPTURE_INTENT) == CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE) {
+            lastStillCaptureResult = result
+        }
+        updateLiveMetadata(
+            aperture = result.get(CaptureResult.LENS_APERTURE),
+            iso = result.get(CaptureResult.SENSOR_SENSITIVITY),
+            shutterSpeed = result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
+            result = result
+        )
+    }
 
     fun updateLiveMetadata(aperture: Float?, iso: Int?, shutterSpeed: Long?, result: TotalCaptureResult?) {
         lastCaptureResult = result
@@ -361,6 +487,12 @@ class CameraViewModel @Inject constructor(
         // 1. RAM Optimization
         if (state.ramOptimizationEnabled) {
             ramManager.killBackgroundProcesses()
+        }
+
+        // True RAW (DNG) path: native sensor resolution, never JPEG upscaling or ultra-res warning
+        if (state.captureFormat == CaptureFormat.RAW_DNG) {
+            startRawCaptureSequence(imageCapture)
+            return
         }
 
         // 2. Ultra Resolution Warning Check (Show on first click)
@@ -664,8 +796,9 @@ class CameraViewModel @Inject constructor(
                             }
                             _uiState.value = _uiState.value.copy(
                                 lastResult = resMsg,
-                                lastResultUri = result?.second.toString(),
+                                lastResultUri = result?.second?.toString(),
                                 lastThumbnailUri = result?.second,
+                                lastThumbnailBitmap = null,
                                 captureProgress = 1.0f,
                                 isCapturing = false,
                                 processingStatus = null
@@ -696,6 +829,267 @@ class CameraViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun startRawCaptureSequence(imageCapture: ImageCapture) {
+        val state = uiState.value
+
+        if (state.stability < 0.3f) {
+            _uiState.value = _uiState.value.copy(
+                lastResult = getApplication<Application>().getString(R.string.device_unstable),
+                showUltraResWarning = false
+            )
+            return
+        }
+
+        if (!state.isRawSupported || imageCapture.outputFormat != ImageCapture.OUTPUT_FORMAT_RAW) {
+            _uiState.value = _uiState.value.copy(
+                lastResult = getApplication<Application>().getString(R.string.raw_not_supported),
+                showUltraResWarning = false
+            )
+            return
+        }
+
+        val characteristics = activeCameraCharacteristics ?: findBackCameraCharacteristics()
+        if (characteristics == null) {
+            _uiState.value = _uiState.value.copy(
+                lastResult = getApplication<Application>().getString(R.string.raw_not_supported),
+                showUltraResWarning = false
+            )
+            return
+        }
+
+        val totalFrames = state.frameCount.coerceAtLeast(1)
+        val lightBalanceEnabled = state.isLightBalanceEnabled
+        val antiGhostingEnabled = state.antiGhostingEnabled
+
+        _uiState.value = _uiState.value.copy(
+            isCapturing = true,
+            captureProgress = 0f,
+            currentFrameCount = 0,
+            totalFrameCount = totalFrames,
+            processingStatus = getApplication<Application>().getString(R.string.capturing_raw_frame, 1, totalFrames),
+            lastResult = null,
+            showUltraResWarning = false
+        )
+
+        viewModelScope.launch {
+            var rawStacker: RawFrameStacker? = null
+            var referenceResult: TotalCaptureResult? = null
+            var referenceBlackLevels: FloatArray? = null
+            var referenceWhiteLevel = 65535
+            var rotationDegrees = 0
+
+            try {
+                for (i in 0 until totalFrames) {
+                    updateStatus(
+                        getApplication<Application>().getString(
+                            R.string.capturing_raw_frame,
+                            i + 1,
+                            totalFrames
+                        )
+                    )
+
+                    if (lightBalanceEnabled && cameraControl != null) {
+                        val evIndex = when {
+                            i == 0 -> -6
+                            i < totalFrames * 0.25 -> -6
+                            i > totalFrames * 0.75 -> 4
+                            else -> 0
+                        }
+                        cameraControl?.setExposureCompensationIndex(evIndex.coerceIn(-12, 12))
+                        delay(80.milliseconds)
+                    }
+
+                    val image = takeSingleCapture(imageCapture)
+                    try {
+                        // Hard assertion: every frame in RAW mode must be genuine sensor RAW_SENSOR.
+                        if (image.format != ImageFormat.RAW_SENSOR) {
+                            throw IllegalStateException(
+                                "Expected RAW_SENSOR frame, got format ${image.format}"
+                            )
+                        }
+
+                        val frameRotation = image.imageInfo.rotationDegrees
+                        val frameTimestamp = image.imageInfo.timestamp
+                        val frameResult = awaitCaptureResultForTimestamp(frameTimestamp)
+
+                        if (i == 0) {
+                            val refRes = frameResult
+                                ?: throw IllegalStateException("Missing Camera2 CaptureResult metadata for DNG")
+                            val blackLevels = extractBlackLevelPattern(characteristics, refRes)
+                            val whiteLevel = (characteristics.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL) ?: 65535)
+                                .coerceIn(1, 65535)
+                            referenceResult = refRes
+                            referenceBlackLevels = blackLevels
+                            referenceWhiteLevel = whiteLevel
+                            rotationDegrees = frameRotation
+                            rawStacker = RawFrameStacker(
+                                width = image.width,
+                                height = image.height,
+                                blackLevelPattern = blackLevels,
+                                whiteLevel = whiteLevel,
+                                antiGhosting = antiGhostingEnabled,
+                                isHdrBracketing = lightBalanceEnabled
+                            )
+                        }
+
+                        val stacker = rawStacker
+                            ?: throw IllegalStateException("RAW stacker was not initialized")
+                        if (image.width != stacker.width || image.height != stacker.height) {
+                            throw IllegalStateException(
+                                "Mismatched RAW frame dimensions: ${image.width}x${image.height} vs ${stacker.width}x${stacker.height}"
+                            )
+                        }
+
+                        val exposure = extractExposure(frameResult)
+                        withContext(Dispatchers.Default) {
+                            val plane = image.planes[0]
+                            stacker.addRawSensorBuffer(
+                                buffer = plane.buffer,
+                                rowStride = plane.rowStride,
+                                pixelStride = plane.pixelStride,
+                                exposure = exposure
+                            )
+                        }
+                    } finally {
+                        image.close()
+                    }
+
+                    withContext(Dispatchers.Main) {
+                        _uiState.value = _uiState.value.copy(
+                            captureProgress = ((i + 1).toFloat() / totalFrames) * 0.75f,
+                            currentFrameCount = i + 1
+                        )
+                    }
+
+                    if (i < totalFrames - 1) {
+                        delay(30.milliseconds)
+                    }
+                }
+
+                val stacker = rawStacker
+                    ?: throw IllegalStateException("No RAW frames captured")
+                val refResult = referenceResult
+                    ?: throw IllegalStateException("Missing Camera2 CaptureResult metadata for DNG")
+                val blackLevels = referenceBlackLevels ?: floatArrayOf(0f, 0f, 0f, 0f)
+
+                updateStatus(
+                    getApplication<Application>().getString(R.string.stacking_raw_dng, totalFrames)
+                )
+
+                val (rawBuffer, thumbnails) = withContext(Dispatchers.Default) {
+                    val stackedShorts = stacker.finalizeToShortArray()
+                    val buffer = RawFrameStacker.shortsToLittleEndianByteBuffer(stackedShorts)
+                    val cfa = characteristics.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT)
+                        ?: CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_RGGB
+                    val neutralColorPoint = refResult.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)
+                    val generatedThumbs = RawThumbnailGenerator.generate(
+                        pixels = stackedShorts,
+                        width = stacker.width,
+                        height = stacker.height,
+                        cfaArrangement = cfa,
+                        blackLevelPattern = blackLevels,
+                        whiteLevel = referenceWhiteLevel,
+                        neutralColorPoint = neutralColorPoint,
+                        rotationDegrees = rotationDegrees
+                    )
+                    buffer to generatedThumbs
+                }
+
+                updateStatus(getApplication<Application>().getString(R.string.finalizing_saving))
+
+                val result = try {
+                    mediaRepository.saveRawDng(
+                        rawBuffer = rawBuffer,
+                        width = stacker.width,
+                        height = stacker.height,
+                        characteristics = characteristics,
+                        captureResult = refResult,
+                        rotationDegrees = rotationDegrees,
+                        frameCount = totalFrames,
+                        thumbnail = thumbnails.sensorOriented
+                    )
+                } finally {
+                    thumbnails.sensorOriented.recycle()
+                }
+
+                withContext(Dispatchers.Main) {
+                    val resMsg = if (result != null) {
+                        getApplication<Application>().getString(R.string.raw_dng_saved)
+                    } else {
+                        thumbnails.displayOriented.recycle()
+                        getApplication<Application>().getString(R.string.capture_failed)
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        lastResult = resMsg,
+                        lastResultUri = result?.second?.toString(),
+                        lastThumbnailUri = result?.second,
+                        lastThumbnailBitmap = if (result != null) thumbnails.displayOriented else _uiState.value.lastThumbnailBitmap,
+                        captureProgress = 1.0f,
+                        isCapturing = false,
+                        processingStatus = null
+                    )
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("PixelShift", "RAW DNG capture error: ${e.message}", e)
+                withContext(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(
+                        lastResult = "Error: ${e.message}",
+                        isCapturing = false,
+                        processingStatus = null
+                    )
+                }
+            } finally {
+                if (lightBalanceEnabled) {
+                    cameraControl?.setExposureCompensationIndex(0)
+                }
+                withContext(Dispatchers.Main) {
+                    if (_uiState.value.isCapturing) {
+                        _uiState.value = _uiState.value.copy(isCapturing = false, processingStatus = null)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun awaitCaptureResultForTimestamp(timestampNs: Long): TotalCaptureResult? {
+        if (timestampNs > 0L) {
+            repeat(15) {
+                captureResultsByTimestamp[timestampNs]?.let { return it }
+                delay(10.milliseconds)
+            }
+        }
+        return lastStillCaptureResult ?: lastCaptureResult
+    }
+
+    private fun extractBlackLevelPattern(
+        characteristics: CameraCharacteristics,
+        captureResult: TotalCaptureResult?
+    ): FloatArray {
+        val dynamic = captureResult?.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL)
+        if (dynamic != null && dynamic.size == 4) {
+            return dynamic.copyOf()
+        }
+        val staticPattern = characteristics.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN)
+        if (staticPattern != null) {
+            val intLevels = IntArray(4)
+            staticPattern.copyTo(intLevels, 0)
+            return FloatArray(4) { i -> intLevels[i].toFloat() }
+        }
+        return floatArrayOf(0f, 0f, 0f, 0f)
+    }
+
+    private fun extractExposure(result: TotalCaptureResult?): RawFrameExposure {
+        if (result == null) return RawFrameExposure()
+        val expNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L
+        val iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: 0
+        val boost = result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST) ?: 100
+        return RawFrameExposure(
+            exposureTimeNs = expNs,
+            iso = iso,
+            postRawSensitivityBoost = boost
+        )
     }
 
     private suspend fun takeSingleCapture(imageCapture: ImageCapture): ImageProxy {

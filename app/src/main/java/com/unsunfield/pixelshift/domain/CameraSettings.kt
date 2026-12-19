@@ -14,5 +14,6 @@ data class CameraSettings(
     val hardwareShutterEnabled: Boolean = false,
     val antiGhostingEnabled: Boolean = false,
     val ultraResWarningEnabled: Boolean = false,
-    val ramOptimizationEnabled: Boolean = true
+    val ramOptimizationEnabled: Boolean = true,
+    val captureFormat: CaptureFormat = CaptureFormat.JPEG
 )
