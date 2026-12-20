@@ -1,8 +1,6 @@
 package com.unsunfield.pixelshift.ui
 
 import android.net.Uri
-import android.os.Build
-import android.util.Size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,13 +12,11 @@ import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.exifinterface.media.ExifInterface
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,8 +24,6 @@ import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.unsunfield.pixelshift.ui.theme.*
 import com.unsunfield.pixelshift.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +85,6 @@ fun GalleryScreen(
                 Text(stringResource(R.string.no_images_found), color = CameraTextWhite.copy(alpha = 0.3f), letterSpacing = 1.sp)
             }
         } else {
-            val context = LocalContext.current
             LazyVerticalGrid(
                 columns = if (isExpanded) GridCells.Adaptive(minSize = 140.dp) else GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -99,61 +92,16 @@ fun GalleryScreen(
                 horizontalArrangement = Arrangement.spacedBy(1.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                items(images, key = { it.uri.toString() }) { image ->
-                    val isDng = image.name.endsWith(".dng", ignoreCase = true)
-                    val thumbnailModel by produceState<Any>(initialValue = image.uri, key1 = image.uri, key2 = isDng) {
-                        if (isDng) {
-                            value = withContext(Dispatchers.IO) {
-                                val loaded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                    runCatching {
-                                        context.contentResolver.loadThumbnail(image.uri, Size(256, 256), null)
-                                    }.getOrNull()
-                                } else {
-                                    null
-                                }
-                                loaded ?: runCatching {
-                                    context.contentResolver.openInputStream(image.uri)?.use { stream ->
-                                        ExifInterface(stream).thumbnailBitmap
-                                    }
-                                }.getOrNull() ?: image.uri
-                            }
-                        }
-                    }
-
-                    Box(
+                items(images) { image ->
+                    AsyncImage(
+                        model = image.uri,
+                        contentDescription = null,
                         modifier = Modifier
                             .aspectRatio(1f)
                             .background(CameraBodyGrey)
-                            .clickable { onImageClick(image.uri.toString()) }
-                    ) {
-                        AsyncImage(
-                            model = thumbnailModel,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                        if (isDng) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(4.dp)
-                                    .background(
-                                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.7f),
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(3.dp)
-                                    )
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.raw_short),
-                                    color = CameraTextGold,
-                                    fontSize = 9.sp,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
-                                )
-                            }
-                        }
-                    }
+                            .clickable { onImageClick(image.uri.toString()) },
+                        contentScale = ContentScale.Crop
+                    )
                 }
             }
         }

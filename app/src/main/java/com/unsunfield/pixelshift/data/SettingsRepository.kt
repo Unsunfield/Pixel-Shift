@@ -32,7 +32,6 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         val ANTI_GHOSTING_ENABLED = booleanPreferencesKey("anti_ghosting_enabled")
         val ULTRA_RES_WARNING_ENABLED = booleanPreferencesKey("ultra_res_warning_enabled")
         val RAM_OPTIMIZATION_ENABLED = booleanPreferencesKey("ram_optimization_enabled")
-        val CAPTURE_FORMAT = stringPreferencesKey("capture_format")
     }
 
     val settingsFlow: Flow<CameraSettings> = context.dataStore.data.map { preferences ->
@@ -66,12 +65,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
             hardwareShutterEnabled = preferences[PreferencesKeys.HARDWARE_SHUTTER_ENABLED] ?: false,
             antiGhostingEnabled = preferences[PreferencesKeys.ANTI_GHOSTING_ENABLED] ?: false,
             ultraResWarningEnabled = preferences[PreferencesKeys.ULTRA_RES_WARNING_ENABLED] ?: false,
-            ramOptimizationEnabled = true, // Always true and cannot be disabled
-            captureFormat = try {
-                CaptureFormat.valueOf(preferences[PreferencesKeys.CAPTURE_FORMAT] ?: CaptureFormat.JPEG.name)
-            } catch (e: Exception) {
-                CaptureFormat.JPEG
-            }
+            ramOptimizationEnabled = true // Always true and cannot be disabled
         )
     }
 
@@ -129,10 +123,6 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
 
     suspend fun updateRamOptimizationEnabled(enabled: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.RAM_OPTIMIZATION_ENABLED] = enabled }
-    }
-
-    suspend fun updateCaptureFormat(format: CaptureFormat) {
-        context.dataStore.edit { it[PreferencesKeys.CAPTURE_FORMAT] = format.name }
     }
 
 

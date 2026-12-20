@@ -88,20 +88,21 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onImageClick = { uriString ->
                                         val uri = uriString.toUri()
-                                        val mimeType = contentResolver.getType(uri) ?: "image/*"
                                         val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(uri, mimeType)
+                                            setDataAndType(uri, "image/*")
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
-
+                                        
                                         try {
+                                            // Use chooser to provide a better experience and avoid "No app" errors if multiple exist
                                             val chooser = Intent.createChooser(intent, "View Photo")
                                             startActivity(chooser)
                                         } catch (e: Exception) {
-                                            android.util.Log.e("PixelShift", "Error opening gallery with $mimeType: ${e.message}")
+                                            android.util.Log.e("PixelShift", "Error opening gallery with image/*: ${e.message}")
+                                            // Fallback: Try with a specific MIME type image/jpeg
                                             try {
                                                 val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, "image/*")
+                                                    setDataAndType(uri, "image/jpeg")
                                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                 }
                                                 startActivity(Intent.createChooser(fallbackIntent, "View Photo"))

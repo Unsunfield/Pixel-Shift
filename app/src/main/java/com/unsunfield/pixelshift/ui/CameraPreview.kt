@@ -11,10 +11,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
-import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
@@ -39,9 +37,7 @@ fun CameraPreview(
     onFocusTap: (Offset, Boolean) -> Unit = { _, _ -> },
     onFocusResult: (Boolean) -> Unit = {},
     isFocusLocked: Boolean = false,
-    scaleType: PreviewView.ScaleType = PreviewView.ScaleType.FILL_CENTER,
-    onCameraBound: (CameraCharacteristics, Boolean, android.util.Range<Int>) -> Unit = { _, _, _ -> },
-    onRawBindFailed: () -> Unit = {}
+    scaleType: PreviewView.ScaleType = PreviewView.ScaleType.FILL_CENTER
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
@@ -59,15 +55,9 @@ fun CameraPreview(
     // Kamera kurulumunu LaunchedEffect ile sadece gerekli durumlarda yapıyoruz
     LaunchedEffect(imageCapture, aspectRatio, lifecycleOwner) {
         val cameraProvider = cameraProviderFuture.get()
-        val isRawMode = imageCapture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW
-        val previewAspectRatio = if (isRawMode) {
-            androidx.camera.core.AspectRatio.RATIO_4_3
-        } else {
-            aspectRatio.toCameraX()
-        }
-
+        
         val preview = Preview.Builder()
-            .setTargetAspectRatio(previewAspectRatio)
+            .setTargetAspectRatio(aspectRatio.toCameraX())
             .also { builder ->
                 @OptIn(ExperimentalCamera2Interop::class)
                 val extender = Camera2Interop.Extender(builder)
@@ -77,13 +67,6 @@ fun CameraPreview(
                     CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
                     CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
                 )
-
-                if (isRawMode) {
-                    extender.setCaptureRequestOption(
-                        CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE,
-                        CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON
-                    )
-                }
                 
                 extender.setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
                     override fun onCaptureCompleted(
@@ -118,20 +101,9 @@ fun CameraPreview(
             onCameraControlUpdate(camera.cameraControl)
             cameraControlInternal = camera.cameraControl
             camera.cameraControl.setExposureCompensationIndex(0) // Reset to 0 to avoid forcing high shutter speeds
-
-            @OptIn(ExperimentalCamera2Interop::class)
-            val characteristics = Camera2CameraInfo.extractCameraCharacteristics(camera.cameraInfo)
-            val capabilities = ImageCapture.getImageCaptureCapabilities(camera.cameraInfo)
-            val rawCaps = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-            val rawSupported = capabilities.supportedOutputFormats.contains(ImageCapture.OUTPUT_FORMAT_RAW) &&
-                (rawCaps?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true)
-            onCameraBound(characteristics, rawSupported, camera.cameraInfo.exposureState.exposureCompensationRange)
             
         } catch (e: Exception) {
             android.util.Log.e("PixelShift", "Camera binding failed: ${e.message}")
-            if (isRawMode) {
-                onRawBindFailed()
-            }
         }
     }
 

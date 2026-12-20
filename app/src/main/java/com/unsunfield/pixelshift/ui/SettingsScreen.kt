@@ -136,19 +136,6 @@ fun SettingsScreen(
                     checked = uiState.antiGhostingEnabled,
                     onCheckedChange = viewModel::setAntiGhostingEnabled
                 )
-
-                SettingToggle(
-                    title = stringResource(R.string.raw_dng_mode),
-                    description = if (uiState.isRawSupported) {
-                        stringResource(R.string.raw_dng_mode_description)
-                    } else {
-                        stringResource(R.string.raw_not_supported)
-                    },
-                    checked = uiState.captureFormat == CaptureFormat.RAW_DNG,
-                    onCheckedChange = { enabled ->
-                        viewModel.setCaptureFormat(if (enabled) CaptureFormat.RAW_DNG else CaptureFormat.JPEG)
-                    }
-                )
             }
 
 
