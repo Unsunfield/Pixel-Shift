@@ -4,7 +4,7 @@
       navComparison: "Comparison",
       navPipeline: "Pipeline",
       navDownload: "Download",
-      eyebrow: "OPEN-SOURCE ANDROID CAMERA · v1.0.1",
+      eyebrow: "SOURCE-AVAILABLE ANDROID CAMERA · v1.0.1",
       heroTitle: "Multi-frame optical clarity for Android.",
       heroLead:
         "Stack 4 to 256 frames on a tripod and reconstruct low-noise, high-detail photographs up to 600MP locally on your device using FP32 OpenGL ES 3.0 shaders and Catmull-Rom sampling.",
@@ -57,15 +57,15 @@
       a2: "No. All multi-frame stacking, HDR fusion, and sharpening happen locally on your Android device. Output files are saved only to your Pictures/PixelShift folder.",
       q3: "What Android version and hardware are recommended?",
       a3: "Pixel Shift supports Android 8.0+ (API 26) and works best on devices supporting OpenGL ES 3.0 with a sturdy tripod. High-memory devices handle 200MP–600MP presets smoothly in Hybrid/CPU mode.",
-      q4: "Is Pixel Shift free and open source?",
-      a4: "Yes. Pixel Shift is free, open source, and distributed under the MIT License on GitHub.",
+      q4: "Is Pixel Shift free to use? Can I copy or reuse the code?",
+      a4: "The official APK is free for personal, non-commercial use, and the source code is publicly viewable for transparency. However, all rights are reserved: copying, modifying, using the code in other projects, redistributing, or any commercial use is strictly prohibited without written permission.",
       footerReleases: "Releases"
     },
     tr: {
       navComparison: "Karşılaştırma",
       navPipeline: "Mimari",
       navDownload: "İndir",
-      eyebrow: "AÇIK KAYNAK ANDROID KAMERA · v1.0.1",
+      eyebrow: "KAYNAK KODU GÖRÜNTÜLENEBİLİR · TÜM HAKLARI SAKLI · v1.0.1",
       heroTitle: "Android için çok kareli optik netlik.",
       heroLead:
         "Tripod üzerinde 4 ila 256 kare yakalayın; FP32 OpenGL ES 3.0 shader'ları ve Catmull-Rom örneklemesi ile tamamen cihazınızda 600MP'e kadar düşük gürültülü, yüksek detaylı fotoğraflar oluşturun.",
@@ -118,8 +118,8 @@
       a2: "Hayır. Tüm çok kareli istifleme, HDR birleştirme ve keskinleştirme işlemleri tamamen Android cihazınızda yerel olarak yapılır. Çıktılar yalnızca Pictures/PixelShift klasörüne kaydedilir.",
       q3: "Hangi Android sürümü ve donanım önerilir?",
       a3: "Android 8.0+ (API 26) desteklenir; en iyi sonuç OpenGL ES 3.0 destekli cihazlarda ve sabit bir tripod ile alınır. Yüksek RAM'li cihazlar 200MP–600MP modlarını Hibrit/CPU motoruyla rahatça işler.",
-      q4: "Pixel Shift ücretsiz ve açık kaynaklı mı?",
-      a4: "Evet. Ücretsizdir, açık kaynaklıdır ve GitHub'da MIT Lisansı ile dağıtılır.",
+      q4: "Pixel Shift ücretsiz mi? Kodları kopyalanabilir veya başka projelerde kullanılabilir mi?",
+      a4: "Resmi APK kişisel ve ticari olmayan kullanım için ücretsizdir ve kaynak kodu şeffaflık amacıyla görüntülenebilir. Ancak tüm hakları saklıdır: kodun kopyalanması, değiştirilmesi, başka projelerde kullanılması, yeniden dağıtılması veya ticari amaçla kullanılması yazılı izin olmadan kesinlikle yasaktır.",
       footerReleases: "Sürümler"
     }
   };

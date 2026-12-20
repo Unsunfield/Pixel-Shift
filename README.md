@@ -3,10 +3,10 @@
 [![Latest Release](https://img.shields.io/github/v/release/Unsunfield/Pixel-Shift?color=FF6B00)](https://github.com/Unsunfield/Pixel-Shift/releases/tag/v1.0.1)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-4CAF50)](https://github.com/Unsunfield/Pixel-Shift)
 [![Kotlin Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-1E1E1E)](https://kotlinlang.org/)
-[![License: MIT](https://img.shields.io/github/license/Unsunfield/Pixel-Shift)](LICENSE)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-D32F2F)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-GitHub%20Pages-E5B84B)](https://unsunfield.github.io/Pixel-Shift/)
 
-An open-source Android multi-frame pixel-shift camera app built with Kotlin, Jetpack Compose, CameraX, and OpenGL ES 3.0 for high-resolution, low-noise photography.
+A source-available Android multi-frame pixel-shift camera app built with Kotlin, Jetpack Compose, CameraX, and OpenGL ES 3.0 for high-resolution, low-noise photography.
 
 > **Website:** [unsunfield.github.io/Pixel-Shift](https://unsunfield.github.io/Pixel-Shift/) &nbsp;|&nbsp; **Latest Release:** [v1.0.1](https://github.com/Unsunfield/Pixel-Shift/releases/tag/v1.0.1) &nbsp;|&nbsp; **APK:** [Download Signed APK](https://github.com/Unsunfield/Pixel-Shift/raw/v1.0.1/app/release/app-release.apk)  
 > *(If upgrading from `v1.0.0`, uninstall `v1.0.0` first before installing `v1.0.1` due to the updated release signing key.)*
@@ -87,40 +87,20 @@ docs/                                     # SEO-optimized GitHub Pages website &
 - **Android:** 8.0+ (`minSdk = 26`, `targetSdk = 35`, `compileSdk = 37`)
 - **JDK:** 11+
 - **Native Build:** Android NDK and CMake `3.22.1`
-- **Gradle Version Catalog:** `gradle/libs.versions.toml` is not committed in this repository; provide your compatible version catalog locally when building from source.
-
-## Building from Source
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/Unsunfield/Pixel-Shift.git
-   cd Pixel-Shift
-   ```
-2. Open the project in Android Studio (or configure `local.properties` in the project root):
-   ```properties
-   sdk.dir=/path/to/android-sdk
-
-   # Optional: required for signed release builds
-   pixelshift.storeFile=/path/to/your-release.jks
-   pixelshift.storePassword=YOUR_STORE_PASSWORD
-   pixelshift.keyAlias=YOUR_KEY_ALIAS
-   pixelshift.keyPassword=YOUR_KEY_PASSWORD
-   ```
-3. Run unit tests and build APKs:
-   ```bash
-   ./gradlew testDebugUnitTest
-   ./gradlew assembleDebug
-   ./gradlew assembleRelease
-   ```
 
 ## Türkçe Özet
 
-**Pixel Shift**, Kotlin, Jetpack Compose, CameraX ve OpenGL ES 3.0 ile geliştirilmiş açık kaynaklı bir **Android çok kareli yüksek çözünürlüklü kamera uygulamasıdır**. Tek çekimde **4–256 kare** yakalayıp cihaz üzerinde yerel olarak (`HYBRID`, `GPU` ve `CPU` modlarıyla) **12MP–600MP** arası düşük gürültülü ve yüksek detaylı fotoğraflar üretir. Night Shift, Light Balance (HDR), Anti-Ghosting, `StabilityMeter`, dokunarak odaklama / `AF/AE Lock` ve donanım deklanşörü desteği içerir. Fotoğraflar hiçbir dış sunucuya yüklenmeden doğrudan `Pictures/PixelShift` albümüne kaydedilir.
+**Pixel Shift**, Kotlin, Jetpack Compose, CameraX ve OpenGL ES 3.0 ile geliştirilmiş kaynak kodu görüntülenebilir (tüm hakları saklı) bir **Android çok kareli yüksek çözünürlüklü kamera uygulamasıdır**. Tek çekimde **4–256 kare** yakalayıp cihaz üzerinde yerel olarak (`HYBRID`, `GPU` ve `CPU` modlarıyla) **12MP–600MP** arası düşük gürültülü ve yüksek detaylı fotoğraflar üretir. Night Shift, Light Balance (HDR), Anti-Ghosting, `StabilityMeter`, dokunarak odaklama / `AF/AE Lock` ve donanım deklanşörü desteği içerir. Fotoğraflar hiçbir dış sunucuya yüklenmeden doğrudan `Pictures/PixelShift` albümüne kaydedilir. Kaynak kodu yalnızca şeffaflık amacıyla görüntülenebilir; kopyalanması, başka projelerde kullanılması, değiştirilmesi ve ticari amaçla kullanılması yasaktır.
 
 ## Security
 
 See [SECURITY.md](SECURITY.md) for security policy details.
 
-## License
+## License — All Rights Reserved (Source-Available)
 
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
+Copyright © 2026 **M.KEMAL (Unsunfield)**. **All Rights Reserved.**
+
+- **Permitted:** Viewing the source code on this repository for transparency, and downloading/installing official unmodified APK releases for personal, non-commercial use.
+- **Prohibited:** Copying, modifying, redistributing, using any part of the code in other projects/sources, or any commercial use without prior written permission.
+
+See [LICENSE](LICENSE) for full terms.

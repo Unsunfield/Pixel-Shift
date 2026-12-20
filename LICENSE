@@ -1,21 +1,44 @@
-MIT License
+Pixel Shift — Source-Available License (All Rights Reserved)
 
 Copyright (c) 2026 M.KEMAL (Unsunfield)
+All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Public Viewing & Transparency
+The source code of Pixel Shift ("the Software") is made publicly visible solely
+for transparency, auditing, and reading on the official repository:
+https://github.com/Unsunfield/Pixel-Shift
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. Personal Non-Commercial Use of Official Releases
+You may download and install official, unmodified release binaries (APK files)
+distributed directly by the Copyright Holder solely for personal,
+non-commercial use on your own device.
 
+3. Strictly Prohibited Uses
+Without prior explicit written permission from the Copyright Holder, you may NOT:
+- Copy, reproduce, mirror, or republish any part of the source code or binaries
+  on any other platform, repository, website, or software;
+- Use, incorporate, or adapt any part of the source code, shaders, algorithms,
+  UI components, or assets in other projects, libraries, or derivative works;
+- Modify, fork for redistribution, sublicense, or distribute modified or
+  unmodified versions of the Software;
+- Use the Software or any part of its source code for any commercial purpose,
+  including selling, monetizing, bundling, offering as a paid/ad-supported
+  service, or internal commercial use by a business or organization;
+- Remove, alter, or obscure any copyright or proprietary notices in any file.
+
+4. No Open-Source License Granted
+Making the source code publicly viewable does NOT grant any open-source
+license. Except for the limited permissions required by GitHub's Terms of
+Service to host and display public repositories, all rights remain exclusively
+with the Copyright Holder.
+
+5. Disclaimer of Warranty
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE.
+
+6. Licensing Inquiries
+For commercial licensing or written permission requests, contact the Copyright
+Holder via https://github.com/Unsunfield/Pixel-Shift.
