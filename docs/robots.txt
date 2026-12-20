@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://unsunfield.github.io/Pixel-Shift/sitemap.xml

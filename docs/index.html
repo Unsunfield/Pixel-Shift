@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Shift — Android Multi-Frame Super-Resolution Camera App</title>
+  <meta name="description" content="Pixel Shift is an open-source Android multi-frame pixel-shift camera app built with Kotlin, Jetpack Compose, CameraX, and OpenGL ES 3.0 for high-resolution, low-noise photography up to 600MP.">
+  <meta name="keywords" content="Pixel Shift, Android camera app, multi-frame super-resolution, computational photography, CameraX, OpenGL ES 3.0, low noise photography, Android pixel shift, çok kareli kamera">
+  <meta name="author" content="M.KEMAL (Unsunfield)">
+  <meta name="theme-color" content="#121212">
+  <link rel="canonical" href="https://unsunfield.github.io/Pixel-Shift/">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="apple-touch-icon" href="assets/icon.png">
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pixel Shift">
+  <meta property="og:title" content="Pixel Shift — Android Multi-Frame Super-Resolution Camera App">
+  <meta property="og:description" content="Capture 4 to 256 frames and reconstruct high-resolution, low-noise photos up to 600MP locally on Android using FP32 OpenGL ES 3.0 shaders.">
+  <meta property="og:url" content="https://unsunfield.github.io/Pixel-Shift/">
+  <meta property="og:image" content="https://unsunfield.github.io/Pixel-Shift/assets/pixel-shift-comparison.png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="256">
+  <meta property="og:image:alt" content="Pixel Shift comparison: Shot with Pixel Shift (left) vs Normal Photo (right)">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pixel Shift — Android Multi-Frame Super-Resolution Camera App">
+  <meta name="twitter:description" content="Open-source Android pixel-shift camera app built with Kotlin, Jetpack Compose, CameraX, and FP32 OpenGL ES 3.0.">
+  <meta name="twitter:image" content="https://unsunfield.github.io/Pixel-Shift/assets/pixel-shift-comparison.png">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css">
+
+  <!-- Structured Data (Schema.org SoftwareApplication) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Pixel Shift",
+    "operatingSystem": "Android 8.0+",
+    "applicationCategory": "PhotographyApplication",
+    "softwareVersion": "1.0.1",
+    "url": "https://unsunfield.github.io/Pixel-Shift/",
+    "downloadUrl": "https://github.com/Unsunfield/Pixel-Shift/raw/v1.0.1/app/release/app-release.apk",
+    "codeRepository": "https://github.com/Unsunfield/Pixel-Shift",
+    "license": "https://opensource.org/licenses/MIT",
+    "screenshot": "https://unsunfield.github.io/Pixel-Shift/assets/pixel-shift-comparison.png",
+    "description": "An open-source Android multi-frame pixel-shift camera app built with Kotlin, Jetpack Compose, CameraX, and OpenGL ES 3.0 for high-resolution, low-noise photography up to 600MP.",
+    "author": {
+      "@type": "Person",
+      "name": "M.KEMAL (Unsunfield)",
+      "url": "https://github.com/Unsunfield"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header id="site-header" class="site-header">
+    <div class="container header-inner">
+      <a id="brand-link" class="brand" href="#hero" aria-label="Pixel Shift Home">
+        <img class="brand-icon" src="assets/icon.png" alt="Pixel Shift app icon" width="32" height="32">
+        <span class="brand-text">PIXEL SHIFT</span>
+      </a>
+      <nav class="header-nav" aria-label="Primary">
+        <a id="nav-comparison" href="#comparison" data-i18n="navComparison">Comparison</a>
+        <a id="nav-pipeline" href="#pipeline" data-i18n="navPipeline">Pipeline</a>
+        <a id="nav-download" href="#download" data-i18n="navDownload">Download</a>
+        <button id="lang-toggle" class="lang-toggle" type="button" aria-label="Switch language">TR</button>
+        <a id="nav-github" class="github-link" href="https://github.com/Unsunfield/Pixel-Shift" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section id="hero" class="hero">
+      <div class="container hero-inner">
+        <p class="eyebrow" data-i18n="eyebrow">OPEN-SOURCE ANDROID CAMERA · v1.0.1</p>
+        <h1 data-i18n="heroTitle">Multi-frame optical clarity for Android.</h1>
+        <p class="hero-lead" data-i18n="heroLead">
+          Stack 4 to 256 frames on a tripod and reconstruct low-noise, high-detail photographs up to 600MP locally on your device using FP32 OpenGL ES 3.0 shaders and Catmull-Rom sampling.
+        </p>
+        <div class="cta-row">
+          <a id="download-apk-btn" class="btn btn-primary" href="https://github.com/Unsunfield/Pixel-Shift/raw/v1.0.1/app/release/app-release.apk" data-i18n="downloadApk">
+            Download v1.0.1 APK
+          </a>
+          <a id="view-release-btn" class="btn btn-secondary" href="https://github.com/Unsunfield/Pixel-Shift/releases/tag/v1.0.1" target="_blank" rel="noopener" data-i18n="viewRelease">
+            Release Notes
+          </a>
+        </div>
+        <dl class="spec-strip" aria-label="Technical specifications">
+          <div class="spec-item">
+            <dt data-i18n="specFramesLabel">FRAMES</dt>
+            <dd>4–256</dd>
+          </div>
+          <div class="spec-item">
+            <dt data-i18n="specResLabel">TARGET RES</dt>
+            <dd>12–600 MP</dd>
+          </div>
+          <div class="spec-item">
+            <dt data-i18n="specEngineLabel">SHADERS</dt>
+            <dd>FP32 GLES 3.0</dd>
+          </div>
+          <div class="spec-item">
+            <dt data-i18n="specOsLabel">PLATFORM</dt>
+            <dd>Android 8.0+</dd>
+          </div>
+          <div class="spec-item">
+            <dt data-i18n="specPrivacyLabel">PROCESSING</dt>
+            <dd data-i18n="specPrivacyVal">On-Device</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Comparison with Interactive Optical Loupe -->
+    <section id="comparison" class="section comparison-section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker" data-i18n="compKicker">REAL CAPTURE SAMPLE</p>
+            <h2 data-i18n="compTitle">Inspect the micro-texture difference</h2>
+          </div>
+          <div class="loupe-controls" role="group" aria-label="Optical loupe controls">
+            <button id="loupe-toggle" class="chip-btn is-active" type="button" aria-pressed="true" data-i18n="loupeOn">Loupe: ON</button>
+            <button id="zoom-2x" class="chip-btn is-active" type="button" data-zoom="2">2×</button>
+            <button id="zoom-3x" class="chip-btn" type="button" data-zoom="3">3×</button>
+          </div>
+        </div>
+
+        <figure id="comparison-frame" class="viewfinder-frame">
+          <div class="vf-corner vf-tl" aria-hidden="true"></div>
+          <div class="vf-corner vf-tr" aria-hidden="true"></div>
+          <div class="vf-corner vf-bl" aria-hidden="true"></div>
+          <div class="vf-corner vf-br" aria-hidden="true"></div>
+          <div id="loupe-stage" class="loupe-stage" tabindex="0" aria-label="Interactive zoomed comparison between Pixel Shift and normal photo">
+            <img id="comparison-img" src="assets/pixel-shift-comparison.png" alt="Pixel Shift multi-frame super-resolution comparison on Android: Shot with Pixel Shift (left) vs Normal Photo (right)" width="512" height="256">
+            <div id="loupe-lens" class="loupe-lens" aria-hidden="true"></div>
+          </div>
+          <figcaption class="vf-caption">
+            <span class="caption-left" data-i18n="capLeft">LEFT: Shot with Pixel Shift</span>
+            <span class="caption-hint" data-i18n="capHint">Move or drag across the image to magnify</span>
+            <span class="caption-right" data-i18n="capRight">RIGHT: Normal Photo</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Pipeline & Features -->
+    <section id="pipeline" class="section pipeline-section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker" data-i18n="pipeKicker">ARCHITECTURE &amp; ENGINE</p>
+            <h2 data-i18n="pipeTitle">Built for clean, artifact-free stacking</h2>
+          </div>
+        </div>
+
+        <div class="spec-grid">
+          <article class="spec-block">
+            <span class="spec-index">01</span>
+            <h3 data-i18n="f1Title">FP32 GPU Pipeline</h3>
+            <p data-i18n="f1Desc">OpenGL ES 3.0 vertex and fragment shaders run at full highp float precision with RGBA16F accumulation FBO (and RGBA8 fallback) to prevent coordinate quantization blocks at ultra-high resolution.</p>
+          </article>
+
+          <article class="spec-block">
+            <span class="spec-index">02</span>
+            <h3 data-i18n="f2Title">Bicubic Catmull-Rom &amp; Gaussian Sharpening</h3>
+            <p data-i18n="f2Desc">5-tap Catmull-Rom sampling eliminates bilinear grid seams, followed by an isotropic 9-tap Gaussian unsharp mask with luma-only detail extraction and smoothstep noise-floor coring.</p>
+          </article>
+
+          <article class="spec-block">
+            <span class="spec-index">03</span>
+            <h3 data-i18n="f3Title">Hybrid, GPU &amp; CPU Engines</h3>
+            <p data-i18n="f3Desc">Switch freely between GPU, multi-threaded CPU vertical-strip blending, and Hybrid mode—which automatically balances speed, detail, and available RAM across 12MP to 600MP presets.</p>
+          </article>
+
+          <article class="spec-block">
+            <span class="spec-index">04</span>
+            <h3 data-i18n="f4Title">Night Shift, HDR &amp; Anti-Ghosting</h3>
+            <p data-i18n="f4Desc">Reduce sensor noise in low light with Night Shift, blend bracketed exposures with Light Balance HDR fusion, and suppress moving objects against the reference frame with Anti-Ghosting.</p>
+          </article>
+
+          <article class="spec-block">
+            <span class="spec-index">05</span>
+            <h3 data-i18n="f5Title">Precision Camera Controls</h3>
+            <p data-i18n="f5Desc">Includes a real-time StabilityMeter for tripod alignment, live F / ISO / SHUTTER / RES HUD, tap-to-focus with long-press AF/AE Lock, 3×3 grid overlay, and hardware shutter support.</p>
+          </article>
+
+          <article class="spec-block">
+            <span class="spec-index">06</span>
+            <h3 data-i18n="f6Title">Adaptive Layout &amp; Local Privacy</h3>
+            <p data-i18n="f6Desc">Designed for portrait phones and landscape tablets with a built-in Album. Every frame is processed strictly on-device and saved directly to Pictures/PixelShift with zero cloud uploads.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & FAQ -->
+    <section id="download" class="section download-section">
+      <div class="container download-grid">
+        <div class="download-panel">
+          <p class="section-kicker" data-i18n="dlKicker">RELEASE v1.0.1</p>
+          <h2 data-i18n="dlTitle">Install on Android</h2>
+          <p class="dl-desc" data-i18n="dlDesc">
+            Signed release APK ready for Android 8.0 and newer. For sharpest multi-frame alignment, place your phone on a tripod and watch the StabilityMeter turn green.
+          </p>
+          <div class="cta-row">
+            <a id="footer-download-btn" class="btn btn-primary" href="https://github.com/Unsunfield/Pixel-Shift/raw/v1.0.1/app/release/app-release.apk" data-i18n="downloadApk">
+              Download v1.0.1 APK
+            </a>
+            <a id="source-btn" class="btn btn-secondary" href="https://github.com/Unsunfield/Pixel-Shift" target="_blank" rel="noopener" data-i18n="browseSource">
+              Browse Source
+            </a>
+          </div>
+          <p class="dl-note" data-i18n="dlNote">
+            Upgrading from v1.0.0? Uninstall v1.0.0 first before installing v1.0.1 due to the updated release signing key.
+          </p>
+        </div>
+
+        <div class="faq-panel">
+          <h2 class="faq-heading" data-i18n="faqTitle">Frequently Asked Questions</h2>
+
+          <details class="faq-item" open>
+            <summary data-i18n="q1">How does Pixel Shift improve photo detail?</summary>
+            <p data-i18n="a1">It captures between 4 and 256 consecutive frames and averages them in a high-precision accumulation buffer. Random sensor noise cancels out while real fine texture is preserved cleanly without synthetic grid artifacts.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q2">Are my photos uploaded to any server?</summary>
+            <p data-i18n="a2">No. All multi-frame stacking, HDR fusion, and sharpening happen locally on your Android device. Output files are saved only to your Pictures/PixelShift folder.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q3">What Android version and hardware are recommended?</summary>
+            <p data-i18n="a3">Pixel Shift supports Android 8.0+ (API 26) and works best on devices supporting OpenGL ES 3.0 with a sturdy tripod. High-memory devices handle 200MP–600MP presets smoothly in Hybrid/CPU mode.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q4">Is Pixel Shift free and open source?</summary>
+            <p data-i18n="a4">Yes. Pixel Shift is free, open source, and distributed under the MIT License on GitHub.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/icon.png" alt="Pixel Shift icon" width="22" height="22">
+        <span>Pixel Shift · MIT License</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Unsunfield/Pixel-Shift" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Unsunfield/Pixel-Shift/releases" target="_blank" rel="noopener" data-i18n="footerReleases">Releases</a>
+        <a href="https://github.com/Unsunfield/Pixel-Shift/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/Unsunfield/Pixel-Shift/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

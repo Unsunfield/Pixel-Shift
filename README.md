@@ -1,9 +1,17 @@
 # Pixel Shift
 
-An Android multi-frame pixel-shift camera app built with Kotlin, Jetpack Compose, CameraX, and OpenGL ES 3.0 for high-resolution, low-noise photography.
+[![Latest Release](https://img.shields.io/github/v/release/Unsunfield/Pixel-Shift?color=FF6B00)](https://github.com/Unsunfield/Pixel-Shift/releases/tag/v1.0.1)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-4CAF50)](https://github.com/Unsunfield/Pixel-Shift)
+[![Kotlin Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-1E1E1E)](https://kotlinlang.org/)
+[![License: MIT](https://img.shields.io/github/license/Unsunfield/Pixel-Shift)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-GitHub%20Pages-E5B84B)](https://unsunfield.github.io/Pixel-Shift/)
 
-> **Latest Release:** [v1.0.1](https://github.com/Unsunfield/Pixel-Shift/releases/tag/v1.0.1) — [Download Signed APK](https://github.com/Unsunfield/Pixel-Shift/raw/v1.0.1/app/release/app-release.apk)  
+An open-source Android multi-frame pixel-shift camera app built with Kotlin, Jetpack Compose, CameraX, and OpenGL ES 3.0 for high-resolution, low-noise photography.
+
+> **Website:** [unsunfield.github.io/Pixel-Shift](https://unsunfield.github.io/Pixel-Shift/) &nbsp;|&nbsp; **Latest Release:** [v1.0.1](https://github.com/Unsunfield/Pixel-Shift/releases/tag/v1.0.1) &nbsp;|&nbsp; **APK:** [Download Signed APK](https://github.com/Unsunfield/Pixel-Shift/raw/v1.0.1/app/release/app-release.apk)  
 > *(If upgrading from `v1.0.0`, uninstall `v1.0.0` first before installing `v1.0.1` due to the updated release signing key.)*
+
+![Pixel Shift multi-frame super-resolution comparison on Android: Shot with Pixel Shift (left) vs Normal Photo (right)](docs/assets/pixel-shift-comparison.png)
 
 ## Key Features
 
@@ -71,6 +79,7 @@ app/src/main/
     └── utils/
         ├── RamManager.kt                 # Background memory cleanup helper
         └── SecurityUtils.kt              # JNI bridge
+docs/                                     # SEO-optimized GitHub Pages website & assets
 ```
 
 ## Requirements
@@ -104,6 +113,14 @@ app/src/main/
    ./gradlew assembleRelease
    ```
 
+## Türkçe Özet
+
+**Pixel Shift**, Kotlin, Jetpack Compose, CameraX ve OpenGL ES 3.0 ile geliştirilmiş açık kaynaklı bir **Android çok kareli yüksek çözünürlüklü kamera uygulamasıdır**. Tek çekimde **4–256 kare** yakalayıp cihaz üzerinde yerel olarak (`HYBRID`, `GPU` ve `CPU` modlarıyla) **12MP–600MP** arası düşük gürültülü ve yüksek detaylı fotoğraflar üretir. Night Shift, Light Balance (HDR), Anti-Ghosting, `StabilityMeter`, dokunarak odaklama / `AF/AE Lock` ve donanım deklanşörü desteği içerir. Fotoğraflar hiçbir dış sunucuya yüklenmeden doğrudan `Pictures/PixelShift` albümüne kaydedilir.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for security policy details.
+
+## License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
